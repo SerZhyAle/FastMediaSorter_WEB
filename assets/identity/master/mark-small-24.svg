@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<style>@media (prefers-color-scheme: dark){.lit{fill:#93C0FF}.base{fill:#589FFF}.shade{fill:#2E7EE6}}</style>
+<path class="shade" fill="#014592" d="M12 1L16 8L13 7L13 10L11 10L11 7L8 6ZM12 23L16 18L13 17L13 14L11 14L11 17L8 16ZM1 10L7 7L7 10L12 11L12 13L7 12L7 15ZM23 14L17 9L17 12L12 11L12 13L17 14L17 17Z"/>
+<path class="base" fill="#0E66CC" d="M12 1L16 8L13 7L13 10L11 10L11 7L8 6ZM12 23L16 18L13 17L13 14L11 14L11 17L8 16ZM1 10L7 7L7 10L12 11L12 13L7 12L7 15Z"/>
+</svg>

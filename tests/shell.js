@@ -3,9 +3,12 @@
 
 import { missingKeys, getStrings } from '../web/app/strings.js';
 import { normalizePreferences, resolveTheme, preferredLanguage } from '../web/app/preferences.js';
+import { buildFrame, updateCachedCopy } from '../web/ui/shell.js';
+import { settingsDestinations, surfaceById } from '../web/app/surfaces.js';
 import { booleanRow, commandButton, exchangeMark, markUnavailable, topicGroup } from '../web/ui/components.js';
 
-const declaredChecks = 16;
+const declaredChecks = 21;
+const smokeClock = 'real'; // Edge needs the DevTools observation path.
 const results = document.getElementById('results');
 const lines = [];
 let failures = 0;
@@ -53,7 +56,7 @@ async function run() {
   });
 
   await check('unknown saved preferences fall back to safe values', () => {
-    const values = normalizePreferences({ language: 'de', theme: 'neon', size: 0.875, inputProfile: 'pen' }, false);
+    const values = normalizePreferences({ language: 'de', theme: 'neon', size: 0.5, inputProfile: 'pen' }, false);
     assertEqual(JSON.stringify(values), '{"language":"en","theme":"system","inputProfile":"touch","size":1}', 'fallback');
   });
 
@@ -69,10 +72,25 @@ async function run() {
 
   const host = document.getElementById('components');
 
-  await check('an icon-only command keeps its caption as name and tooltip', () => {
+  await check('a compact command retains its name and shows its caption in the touch profile', () => {
     const button = commandButton({ id: 'app.settings', label: 'Settings', glyphMeaning: 'app.settings', iconOnly: true });
     assertEqual(button.getAttribute('aria-label'), 'Settings', 'accessible name');
     assertEqual(button.getAttribute('title'), 'Settings', 'tooltip');
+    const before = document.documentElement.dataset.inputProfile;
+    document.documentElement.dataset.inputProfile = 'touch';
+    host.append(button);
+    try {
+      const caption = button.querySelector('.command-caption');
+      assertEqual(caption.textContent, 'Settings', 'visible caption text');
+      assert(caption.getBoundingClientRect().width > 0, 'touch caption takes space');
+      document.documentElement.dataset.inputProfile = 'pointer';
+      const coarse = matchMedia('(any-pointer: coarse)').matches;
+      assertEqual(caption.getBoundingClientRect().width > 0, coarse, 'pointer profile respects coarse hardware');
+    } finally {
+      button.remove();
+      if (before === undefined) delete document.documentElement.dataset.inputProfile;
+      else document.documentElement.dataset.inputProfile = before;
+    }
   });
 
   await check('a boolean option toggles once from its heading, never from help or explanation', () => {
@@ -124,6 +142,39 @@ async function run() {
     wrapper.remove();
   });
 
+  await check('a cache notification preserves the current page, draft and focus', () => {
+    const strings = getStrings('en');
+    const update = { text: 'A newer version is ready.', updateReady: true };
+    const idle = { text: 'The current version is saved.', updateReady: false };
+    const actions = { applyUpdate() {} };
+    const page = document.createElement('div');
+    page.append(...buildFrame({
+      surface: surfaceById('settings.about'), destinations: settingsDestinations,
+      preferences: { language: 'en' }, cachedCopy: idle,
+    }, strings, actions));
+    const main = page.querySelector('main');
+    const input = document.createElement('input');
+    input.value = 'Unsaved draft';
+    main.append(input);
+    host.append(page);
+    try {
+      input.focus();
+      const about = page.querySelector('[data-command="about.update"]');
+      updateCachedCopy(page, update, strings, actions);
+      assertEqual(page.querySelector('main'), main, 'current page is retained');
+      assertEqual(document.activeElement, input, 'focus remains on the draft');
+      assertEqual(input.value, 'Unsaved draft', 'draft is retained');
+      assertEqual(page.querySelector('.app-status-text').textContent, update.text, 'notice is shown');
+      assertEqual(about.getAttribute('aria-disabled'), null, 'About update is available');
+      updateCachedCopy(page, idle, strings, actions);
+      assertEqual(page.querySelector('.app-status'), null, 'notice is removed');
+      assertEqual(about.getAttribute('aria-disabled'), 'true', 'About update is unavailable again');
+      assertEqual(document.activeElement, input, 'removing the notice preserves unrelated focus');
+    } finally {
+      page.remove();
+    }
+  });
+
   await check('the exchange mark picks its drawing by the resolved size and is never below 16 px', () => {
     const flat = exchangeMark({ size: 24, scale: 1, label: 'Exchange server' });
     assertEqual(flat.dataset.markDrawing, 'flat', '24 px is flat');
@@ -143,21 +194,21 @@ async function run() {
   let win = await loadPage('#/');
   let doc = win.document;
 
-  await check('the start screen offers both entries', () => {
-    const entries = doc.querySelectorAll('a.entry');
-    assertEqual(entries.length, 2, 'entry count');
-    assertEqual(entries[0].getAttribute('href'), '#/local', 'first entry');
-    assertEqual(entries[1].getAttribute('href'), '#/exchange', 'second entry');
+  await check('the start screen offers the work entries', () => {
+    const routes = [...doc.querySelectorAll('.entries a.entry')].map((entry) => entry.getAttribute('href'));
+    assertEqual(routes.join(' '), '#/local #/exchange #/broadcasts #/notes #/capture #/ocr #/streams #/tools #/cloud', 'entries in order');
     assert(doc.querySelector('[data-command="app.settings"]'), 'settings button in header');
   });
 
   await navigate(win, '#/exchange');
-  await check('the exchange account screen shows the server mark beside its title, and every page has its favicon', () => {
+  await check('the exchange account shows the server mark and the page uses the product icons', () => {
     const mark = doc.querySelector('.app-header .exchange-mark');
     assert(mark, 'mark in the header');
     assertEqual(mark.getAttribute('aria-label'), getStrings('en').exchangeServer, 'accessible name');
     const icons = [...doc.querySelectorAll('link[rel="icon"]')].map((link) => link.getAttribute('href'));
-    assertEqual(icons.join(' '), 'vendor/exchange-mark/ico/favicon.ico vendor/exchange-mark/svg/exchange-mark.svg', 'favicon links');
+    assertEqual(icons.join(' '), 'assets/identity/favicon.ico assets/identity/favicon-dark.ico assets/identity/favicon.svg', 'favicon links');
+    assertEqual(doc.querySelector('link[rel="apple-touch-icon"]').getAttribute('href'), 'assets/identity/apple-touch-icon.png', 'touch icon');
+    assertEqual(doc.querySelector('link[rel="mask-icon"]').getAttribute('href'), 'assets/identity/pinned-tab.svg', 'pinned-tab mask');
   });
 
   await navigate(win, '#/local');
@@ -172,8 +223,21 @@ async function run() {
     const current = doc.querySelectorAll('.rail-item[aria-current="page"]');
     assertEqual(current.length, 1, 'one current destination');
     assertEqual(current[0].dataset.surface, 'settings.general', 'first page');
-    assertEqual(doc.querySelectorAll('.rail-item').length, 2, 'General and About');
-    assertEqual(doc.querySelectorAll('.rail-item')[1].dataset.surface, 'settings.about', 'About last');
+    const railItems = doc.querySelectorAll('.rail-item');
+    assertEqual(railItems.length, 7, 'General, Input, Backup, Storage, Diagnostics, External control action, and About');
+    assertEqual(railItems[1].dataset.surface, 'settings.input', 'Input page');
+    assertEqual(railItems[2].dataset.surface, 'settings.backup', 'Backup page');
+    assertEqual(railItems[3].dataset.surface, 'settings.storage', 'Storage page');
+    assertEqual(railItems[4].dataset.surface, 'settings.diagnostics', 'Diagnostics page');
+    assertEqual(railItems[5].tagName, 'BUTTON', 'External control is an action button');
+    assertEqual(railItems[5].dataset.command, 'settings.externalControl', 'External control action id');
+    assertEqual(railItems[5].getAttribute('aria-current'), null, 'action row never selected');
+    assert(railItems[5].querySelector('.glyph[data-glyph="nav.go-to"]'), 'uniform rail glyph nav.go-to');
+    assertEqual(railItems[6].dataset.surface, 'settings.about', 'About last');
+    assertEqual(doc.querySelector('#settings-rail input[type="checkbox"]'), null, 'no target toggle in Settings');
+    const legends = [...doc.querySelectorAll('.choice-legend')];
+    assertEqual(legends.length, 4, 'four named settings choices');
+    assert(legends.every(legend => legend.textContent && !legend.querySelector('.glyph')), 'one legend treatment');
   });
 
   await check('switching the language changes every string live', () => {
@@ -196,6 +260,104 @@ async function run() {
     doc.getElementById('theme-system').click();
     const systemDark = win.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     assertEqual(doc.documentElement.dataset.theme, systemDark, 'system follows the device');
+  });
+
+  // UI-SIZING section 2 rule 4: the declared compact floor is measured before compact reaches anyone.
+  await check('the compact size keeps the declared smallest targets on both profiles without overlap', () => {
+    const floors = { pointer: 28, touch: 42 };
+    const markerFloors = { pointer: 28, touch: 44 };
+    const startProfile = doc.documentElement.dataset.inputProfile;
+    const name = (node) => node.dataset.command || node.dataset.surface || node.textContent.trim();
+    try {
+      doc.getElementById('size-0.875').click();
+      assertEqual(doc.documentElement.style.getPropertyValue('--ui-scale'), '0.875', 'compact scale applied');
+      for (const profile of ['pointer', 'touch']) {
+        doc.getElementById(`input-profile-${profile}`).click();
+        assertEqual(doc.documentElement.dataset.inputProfile, profile, `${profile} profile applied`);
+        const targets = [...doc.querySelectorAll('.command, .rail-item, .choice-option')]
+          .filter((node) => node.getClientRects().length > 0);
+        assert(targets.length >= 10, `${profile}: ${targets.length} targets measured`);
+        const rects = targets.map((node) => node.getBoundingClientRect());
+        rects.forEach((rect, index) => {
+          assert(rect.width >= floors[profile] && rect.height >= floors[profile],
+            `${profile}: ${name(targets[index])} is ${rect.width}x${rect.height}`);
+        });
+        for (let a = 0; a < targets.length; a += 1) {
+          for (let b = a + 1; b < targets.length; b += 1) {
+            if (targets[a].contains(targets[b]) || targets[b].contains(targets[a])) continue;
+            const across = Math.min(rects[a].right, rects[b].right) - Math.max(rects[a].left, rects[b].left);
+            const down = Math.min(rects[a].bottom, rects[b].bottom) - Math.max(rects[a].top, rects[b].top);
+            assert(across <= 0.5 || down <= 0.5, `${profile}: ${name(targets[a])} overlaps ${name(targets[b])}`);
+          }
+        }
+        const marker = doc.createElement('button');
+        marker.className = 'help-pin';
+        marker.textContent = '1';
+        doc.body.append(marker);
+        const box = marker.getBoundingClientRect();
+        marker.remove();
+        assert(box.width >= markerFloors[profile] && box.height >= markerFloors[profile],
+          `${profile}: help marker is ${box.width}x${box.height}`);
+      }
+    } finally {
+      doc.getElementById('size-1').click();
+      doc.getElementById(`input-profile-${startProfile}`).click();
+    }
+  });
+
+  await navigate(win, '#/settings/about');
+  await check('About presents the official resource index in the active language', () => {
+    const resources = doc.querySelectorAll('.about-resources a');
+    assertEqual(resources.length, 7, 'seven links');
+    assertEqual(doc.getElementById('about-resources').textContent, getStrings('uk').aboutResources, 'localized index heading');
+    assertEqual(doc.getElementById('resource-guide').href, 'https://serzhyale.github.io/FastMediaSorter_WEB/uk/guide.html', 'localized guide');
+    assertEqual(doc.getElementById('resource-releases').href, 'https://github.com/SerZhyAle/FastMediaSorter_WEB/releases', 'release index');
+    assert(doc.querySelector('[data-command="about.diagnostic"]'), 'separate diagnostic export');
+    assert(doc.querySelector('[data-command="about.update"]'), 'separate cached-copy update');
+  });
+
+  await check('About shows the author block with Latin name and site above licence and resource lists', () => {
+    const heading = doc.getElementById('about-author');
+    assert(heading, 'author heading present');
+    assertEqual(heading.textContent, getStrings('uk').author, 'localized author heading');
+    const name = doc.querySelector('.about-author-name');
+    assert(name, 'author name element present');
+    assertEqual(name.textContent, 'Serhii Zhyhunenko', 'Latin author name in Ukrainian locale');
+    const site = doc.getElementById('about-author-site');
+    assert(site, 'author site link present');
+    assertEqual(site.textContent, 'https://sza.od.ua', 'author site readable as text');
+    assertEqual(site.getAttribute('href'), 'https://sza.od.ua', 'author site href');
+    const order = [...doc.querySelectorAll('#about-description, .about-block > h3')].map((el) => el.id);
+    assert(order.indexOf('about-description') < order.indexOf('about-author'), 'author after description');
+    assert(order.indexOf('about-author') < order.indexOf('about-version'), 'author before version');
+    assert(order.indexOf('about-version') < order.indexOf('about-license'), 'version before license');
+    assert(order.indexOf('about-license') < order.indexOf('about-resources'), 'license before resources');
+    for (const lang of ['en', 'ru', 'uk']) {
+      const s = getStrings(lang);
+      const wrap = document.createElement('div');
+      wrap.append(...buildFrame({
+        surface: surfaceById('settings.about'), destinations: settingsDestinations,
+        preferences: { language: lang },
+      }, s, {}));
+      assertEqual(wrap.querySelector('#about-author').textContent, s.author, `${lang} author heading`);
+      assertEqual(wrap.querySelector('.about-author-name').textContent, 'Serhii Zhyhunenko', `${lang} Latin name`);
+      assertEqual(wrap.querySelector('#about-author-site').getAttribute('href'), 'https://sza.od.ua', `${lang} site href`);
+    }
+  });
+
+  await check('returning to a settings destination restores its reading position', async () => {
+    frame.style.blockSize = '240px';
+    try {
+      win.scrollTo(0, 160);
+      const scrolled = win.scrollY;
+      assert(scrolled > 0, 'About scrolls at the test height');
+      await navigate(win, '#/settings/general');
+      assertEqual(win.scrollY, 0, 'the other destination starts at its own position');
+      await navigate(win, '#/settings/about');
+      assert(Math.abs(win.scrollY - scrolled) <= 1, 'About position restored');
+    } finally {
+      frame.style.removeProperty('block-size');
+    }
   });
 
   const back = new Promise((resolve) => win.addEventListener('hashchange', resolve, { once: true }));

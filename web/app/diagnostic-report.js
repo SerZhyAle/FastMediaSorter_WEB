@@ -124,6 +124,8 @@ export function sessionLogText({ lines, droppedBytes, keptBytes }) {
   return `${header.join('\n')}\n${body}${body ? '\n' : ''}`;
 }
 
+export const MAX_MAIL_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
 export function buildReport({ facts, preferences, resolvedTheme, log, now = new Date() }) {
   const entries = [
     { name: 'environment.txt', data: environmentText({ facts, preferences, resolvedTheme, now }) },
@@ -133,5 +135,30 @@ export function buildReport({ facts, preferences, resolvedTheme, log, now = new 
     filename: reportFileName(facts.buildStamp, now),
     entries: entries.map((entry) => entry.name),
     bytes: createZip(entries, now),
+  };
+}
+
+export function buildReportPreview({ facts, preferences, resolvedTheme, log, now = new Date() }) {
+  const envText = environmentText({ facts, preferences, resolvedTheme, now });
+  const logText = sessionLogText(log);
+  const encoder = new TextEncoder();
+  const entries = [
+    { name: 'environment.txt', data: envText },
+    { name: 'session-log.txt', data: logText },
+  ];
+  const bytes = createZip(entries, now);
+  const envBytes = encoder.encode(envText).byteLength;
+  const logBytes = encoder.encode(logText).byteLength;
+  const logTruncated = logText.includes('[Diag] LOG TRUNCATED') || logText.includes('[Diag] LOG COMPACTED');
+  return {
+    filename: reportFileName(facts.buildStamp, now),
+    bytes,
+    byteLength: bytes.byteLength,
+    exceedsMailCeiling: bytes.byteLength > MAX_MAIL_ATTACHMENT_BYTES,
+    hasLogs: Array.isArray(log?.lines) && log.lines.length > 0,
+    entries: [
+      { name: 'environment.txt', byteLength: envBytes, truncated: false, text: envText },
+      { name: 'session-log.txt', byteLength: logBytes, truncated: logTruncated, text: logText },
+    ],
   };
 }

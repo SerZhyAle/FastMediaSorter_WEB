@@ -30,6 +30,10 @@
 .PARAMETER Files
     The changed set, one comma-separated string of repository-relative paths.
 
+.PARAMETER ContractIds
+    Comma-separated contract ids for the changed pointer groups. Omit for the full contract audit.
+    The release scope always uses the full audit.
+
 .EXAMPLE
     pwsh -NoProfile -File tools/post-change.ps1 -Files "web/app/sorting.js,web/app/strings.js" -ChangeType fix -Target S0024 -Description "Keep the destination after a refused move"
     pwsh -NoProfile -File tools/post-change.ps1 -Files "web/app/a.js" -ChangeType release -Target release -Description "Release check" -Release
@@ -48,6 +52,7 @@ param(
     [ValidateSet('feature', 'fix', 'refactor', 'docs', 'tests', 'tooling', 'config', 'release')]
     [string] $ChangeType,
     [string] $Target,
+    [string] $ContractIds,
     # Release scope: run the browser pages and ban ticket probes under web/.
     [switch] $Release,
     [switch] $SelfTest
@@ -63,7 +68,7 @@ function ConvertTo-FileSet([string] $Csv) {
 
 function Get-ApplicableStep {
     # The ordered steps for a changed set. Each step: Name, Kind (gate | advisory), Exe, Arguments.
-    param([string[]] $Set, [bool] $ReleaseScope, [string[]] $ReleasePages)
+    param([string[]] $Set, [bool] $ReleaseScope, [string[]] $ReleasePages, [string[]] $ScopedContracts)
     $harness = Join-Path $repoRoot 'tools/harness.ps1'
     $steps = [System.Collections.Generic.List[object]]::new()
     $add = { param($name, $kind, $exe, $arguments) $steps.Add([pscustomobject]@{ Name = $name; Kind = $kind; Exe = $exe; Arguments = $arguments }) }
@@ -74,7 +79,11 @@ function Get-ApplicableStep {
         & $add 'check-docs' 'gate' 'py' @('-3', (Join-Path $repoRoot 'tools/check-docs.py'))
     }
     if (@($Set | Where-Object { $_ -like 'docs/contracts/*' }).Count -gt 0) {
-        & $add 'contract-audit' 'gate' 'py' @('-3', (Join-Path $repoRoot 'tools/contract-audit.py'))
+        $contractArguments = @('-3', (Join-Path $repoRoot 'tools/contract-audit.py'))
+        if (-not $ReleaseScope) {
+            foreach ($id in $ScopedContracts) { $contractArguments += @('--contract', $id) }
+        }
+        & $add 'contract-audit' 'gate' 'py' $contractArguments
     }
     if ($sourceOrTests) {
         $hygiene = @('-3', (Join-Path $repoRoot 'tools/web-hygiene.py'))
@@ -169,6 +178,11 @@ if ($SelfTest) {
     Test-Case 'selection: a .md adds check-docs' ($got -eq 'gate:catalog-validate,gate:release-queue-validate,gate:check-docs') $got
     $got = & $names @('docs/contracts/X.md') $false
     Test-Case 'selection: a contract pointer adds check-docs then contract-audit' ($got -eq 'gate:catalog-validate,gate:release-queue-validate,gate:check-docs,gate:contract-audit') $got
+    $scopeCase = @{ Set = @('docs/contracts/X.md'); ReleasePages = @(); ScopedContracts = @('PRODUCT-IDENTITY', 'EXCHANGE-MARK') }
+    $auditArgs = (Get-ApplicableStep @scopeCase -ReleaseScope $false | Where-Object Name -eq 'contract-audit').Arguments
+    Test-Case 'selection: scope reaches the contract audit' (($auditArgs[-4..-1] -join ' ') -eq '--contract PRODUCT-IDENTITY --contract EXCHANGE-MARK') ($auditArgs -join ' ')
+    $releaseAudit = (Get-ApplicableStep @scopeCase -ReleaseScope $true | Where-Object Name -eq 'contract-audit').Arguments
+    Test-Case 'selection: release verifies all contracts' ($releaseAudit -notcontains '--contract') ($releaseAudit -join ' ')
     $got = & $names @('web/app/a.js') $false
     Test-Case 'selection: web/ adds hygiene, locales and release-page advisories' ($got -eq 'gate:catalog-validate,gate:release-queue-validate,gate:web-hygiene,gate:locale-parity,advisory:smoke tests/a.html,advisory:smoke tests/b.html') $got
     $got = & $names @('tests/a.js') $true
@@ -223,6 +237,11 @@ if ($set.Count -eq 0) {
     exit 2
 }
 if (-not $Target) { $Target = $ChangeType }
+$scopedContracts = ConvertTo-FileSet $ContractIds
+if ($Release -and $scopedContracts.Count -gt 0) {
+    Write-Host 'POST-CHANGE: CANNOT VERIFY (-Release requires a full contract audit)'
+    exit 2
+}
 
 $releasePages = @()
 if (@($set | Where-Object { $_ -like 'web/*' -or $_ -like 'tests/*' }).Count -gt 0) {
@@ -239,7 +258,7 @@ $missing = @($set | Where-Object { -not (Test-Path -LiteralPath (Join-Path $repo
 Write-Host "post-change: $($set.Count) files, change type $ChangeType$(if ($Release) { ', release scope' })"
 foreach ($path in $missing) { Write-Host "  note: $path is not on disk (a deletion is judged by the gates of its area)" }
 
-$steps = @(Get-ApplicableStep -Set $set -ReleaseScope $Release.IsPresent -ReleasePages $releasePages)
+$steps = @(Get-ApplicableStep -Set $set -ReleaseScope $Release.IsPresent -ReleasePages $releasePages -ScopedContracts $scopedContracts)
 $runStep = { param($step) Invoke-GateProcess -Step $step -LogDir $logDir }
 $writeRow = {
     $setTail = "[set of $($set.Count): $($set -join ', ')]"

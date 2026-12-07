@@ -1,0 +1,360 @@
+/* System shell quick launch, small tools, SOS beacon and dim clock overlay (F133, F135, F162, F163) */
+
+.quick-launch-card {
+  margin-block-end: var(--group-gap);
+  padding: var(--padding-inline);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.quick-launch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.quick-launch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-block-start: var(--gap);
+}
+
+.quick-launch-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--padding-inline);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--control);
+  color: var(--link);
+  text-decoration: none;
+}
+
+.quick-launch-link:hover {
+  background: var(--control-hover);
+}
+
+.tools-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--group-gap);
+}
+
+.tools-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+.tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--padding-inline);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.tools-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+}
+
+.tools-inline-form,
+.tools-options-row,
+.tools-sc-row,
+.tools-sw-head,
+.tools-history-row,
+.tools-game-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+}
+
+.tools-sw-head,
+.tools-sc-row,
+.tools-history-row {
+  justify-content: space-between;
+}
+
+.tools-mono-time,
+.tools-tally-value,
+.tools-calc-result {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.tools-tally-value {
+  font-size: 2.5rem;
+}
+
+.tools-calc-display.size-small,
+.tools-calc-result.size-small {
+  font-size: 0.95rem;
+}
+
+.tools-calc-display.size-medium,
+.tools-calc-result.size-medium {
+  font-size: 1.25rem;
+}
+
+.tools-calc-display.size-large,
+.tools-calc-result.size-large {
+  font-size: 1.65rem;
+}
+
+.tools-calc-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(var(--target), 1fr));
+  gap: var(--gap);
+  max-width: 28rem;
+}
+
+.tools-game-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-size, 8), minmax(1.35rem, 1.8rem));
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  width: fit-content;
+}
+
+.game-cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--surface-window);
+  color: var(--text-primary);
+}
+
+.game-cell.cell-wall {
+  background: var(--group-header);
+}
+
+.game-cell.cell-player {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.game-cell.cell-exit {
+  background: var(--success);
+  color: var(--accent-ink);
+}
+
+.game-cell.cell-block {
+  background: var(--surface-selected);
+}
+
+.game-cell.cell-chaser,
+.game-cell.cell-wanderer {
+  background: var(--danger);
+  color: var(--danger-ink);
+}
+
+.tools-game-grid.skin-contrast .game-cell {
+  border-width: 2px;
+}
+
+.tools-game-grid.skin-blueprint .game-cell.cell-floor {
+  background: var(--surface-alternate);
+}
+
+.tools-dpad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap);
+  width: fit-content;
+}
+
+.tools-fl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: calc(var(--padding-inline) + env(safe-area-inset-bottom, 0px));
+}
+
+.tools-fl-overlay[hidden] {
+  display: none;
+}
+
+/* fixed-colour: screen flashlight emits calibrated physical light colours independent of app theme */
+.tools-fl-overlay.fl-color-white { background: #ffffff; color: #111111; }
+/* fixed-colour: screen flashlight warm tungsten tint independent of app theme */
+.tools-fl-overlay.fl-color-warm { background: #ffd89b; color: #111111; }
+/* fixed-colour: screen flashlight red night-vision tint independent of app theme */
+.tools-fl-overlay.fl-color-red { background: #ff2a2a; color: #ffffff; }
+/* fixed-colour: screen flashlight amber tint independent of app theme */
+.tools-fl-overlay.fl-color-amber { background: #ff9d00; color: #111111; }
+/* fixed-colour: screen flashlight green tint independent of app theme */
+.tools-fl-overlay.fl-color-green { background: #19d44f; color: #111111; }
+/* fixed-colour: screen flashlight blue tint independent of app theme */
+.tools-fl-overlay.fl-color-blue { background: #2678ff; color: #ffffff; }
+
+.tools-fl-overlay-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--gap) var(--padding-inline);
+  border-radius: var(--radius);
+  /* fixed-colour: translucent dark pill guarantees control readability over any lamp colour */
+  background: rgba(16, 20, 26, 0.85);
+  /* fixed-colour: light text inside translucent dark pill over any lamp colour */
+  color: #f5f7fa;
+}
+
+.tools-mirror-frame {
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  max-width: 32rem;
+  background: var(--surface-sunken);
+}
+
+.tools-mirror-frame.has-backlight {
+  /* fixed-colour: bright white framing light illuminates user face for mirror tool */
+  padding: 20px;
+  /* fixed-colour: bright white framing light illuminates user face for mirror tool */
+  border-color: #ffffff;
+  /* fixed-colour: bright white framing light illuminates user face for mirror tool */
+  background: #ffffff;
+}
+
+.tools-mirror-video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: cover;
+  /* fixed-colour: dark viewfinder background before camera frames arrive */
+  background: #0b0e14;
+}
+
+.tools-sos-disclaimer {
+  margin: 0;
+  padding: var(--gap) var(--padding-inline);
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.tools-sos-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* fixed-colour: high-contrast off-phase dark backdrop for SOS screen strobe */
+  background: #000000;
+}
+
+.tools-sos-overlay[hidden] {
+  display: none;
+}
+
+.tools-sos-overlay.is-lit {
+  /* fixed-colour: high-contrast on-phase white flash for SOS screen strobe */
+  background: #ffffff;
+}
+
+.tools-sos-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--padding-inline);
+  border-radius: var(--radius);
+  /* fixed-colour: dark control plate keeps Stop button readable on both strobe phases */
+  background: rgba(16, 20, 26, 0.9);
+  /* fixed-colour: light text on dark control plate during SOS strobe */
+  color: #f5f7fa;
+}
+
+.player-dim-clock {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(var(--padding-inline) + env(safe-area-inset-top, 0px))
+    calc(var(--padding-inline) + env(safe-area-inset-right, 0px))
+    calc(var(--padding-inline) + env(safe-area-inset-bottom, 0px))
+    calc(var(--padding-inline) + env(safe-area-inset-left, 0px));
+  /* fixed-colour: dark in-player dim scrim over active playback */
+  background: rgba(6, 8, 12, 0.92);
+  /* fixed-colour: dimmed readable ink over dark in-player scrim */
+  color: #e6ecf5;
+}
+
+.player-dim-clock[hidden] {
+  display: none;
+}
+
+.dim-clock-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--gap);
+  max-width: 34rem;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.dim-clock-time {
+  font-size: clamp(2.5rem, 8vw, 4.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dim-clock-date {
+  font-size: 1.15rem;
+}
+
+.dim-clock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
+}
+
+.dim-clock-chip {
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  /* fixed-colour: subtle dark chip border over dim clock scrim */
+  border: 1px solid rgba(230, 236, 245, 0.35);
+  font-size: 0.9rem;
+}
+
+.dim-clock-note,
+.dim-clock-disclosure {
+  margin: 0;
+  font-size: 0.9rem;
+  /* fixed-colour: muted note text over dark dim clock scrim */
+  color: rgba(230, 236, 245, 0.78);
+}

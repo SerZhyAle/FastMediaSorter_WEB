@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web secure containers and source PIN test (FMSWEB-0102)</title>
+  <style>
+    #results { white-space: pre-wrap; }
+    #stage { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web secure containers and source PIN test</h1>
+  <p>
+    Checks the localized .fd-sec and source PIN dialogs, accessibility states, in-memory container
+    pack/verify/unpack/download flow, tab-only password reuse lifecycle, and local numeric PIN gate.
+    The verdict is the last line.
+  </p>
+  <div id="stage"></div>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./secure-containers.js"></script>
+</body>
+</html>

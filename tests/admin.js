@@ -7,9 +7,10 @@ import { decodeFrame, encodeFrame } from '../web/data/exchange-frame.js';
 import { getAdminStrings, missingAdminKeys } from '../web/app/admin-strings.js';
 import { rowMessage } from '../web/app/admin-messages.js';
 
-// 15 replay checks (tests/admin-replay.js) and 11 page checks.
-const declaredChecks = 26;
-const pageChecks = 11;
+// 15 replay checks (tests/admin-replay.js) and 14 page checks.
+const declaredChecks = 29;
+const smokeClock = 'real';
+const pageChecks = 14;
 let liveSockets = [];
 const results = document.getElementById('results');
 const lines = [];
@@ -123,8 +124,28 @@ function serverSocket(log, answer) {
 const envelope = (type, members) => ({ schemaVersion: 2, type, ...members });
 
 function adminServer(overrides = {}) {
+  const defaults = { devices: 64, resources: 256, broadcasts: 16, broadcastsPerDevice: 4, clipboardBytes: 5368709120 };
+  const policyState = { maxAccounts: 10, accounts: 1, defaults: { ...defaults }, persisted: true };
+  const statusState = {
+    accounts: 1,
+    maxAccounts: 10,
+    devices: 2,
+    online: 1,
+    resources: 3,
+    broadcasts: 1,
+    tombstones: 0,
+    clipboards: 1,
+    clipboardBytes: 1024,
+    version: '1.25.0',
+    keepAwakeActive: true,
+    keepAwake: true,
+    logRetentionDays: 31,
+    sealed: true,
+  };
   const data = {
-    'account.list': [{ login: 'alice', createdAt: '2026-10-07T12:00:00Z', devices: 1, kind: 'member', effective: { devices: 64, resources: 256, broadcasts: 16, broadcastsPerDevice: 4, clipboardBytes: 5368709120 } }],
+    status: statusState,
+    'policy.status': policyState,
+    'account.list': [{ login: 'alice', createdAt: '2026-10-07T12:00:00Z', devices: 1, kind: 'member', effective: { ...defaults } }],
     'invitation.list': [],
     'shared_invitation.status': { enabled: false },
     'invitation.create': { code: 'ov-XE90wR-a01wACHjnV4w', invitation: { codeHash: '08cdb464ff09', kind: 'member', createdAt: '2026-10-07T12:16:09Z', used: false }, connectionString: 'FMSEXCH1:x=exchange.example.net%3A22022&fp=SHA256%3ACiRPpo2CAv0EWbvrI36dOY5LzLMElp1F4Je4giuncbI&i=ov-XE90wR-a01wACHjnV4w' },
@@ -136,6 +157,21 @@ function adminServer(overrides = {}) {
     if (message.type === 'admin-auth') return envelope('admin-auth-ok', { token: 't0k', expiresSeconds: 900 });
     if (message.type !== 'admin-request') return null;
     if (message.token !== 't0k') return envelope('refused', { reason: 'bad-credentials' });
+    if (message.op === 'policy.set') {
+      if (Number.isFinite(message.maxAccounts)) {
+        policyState.maxAccounts = message.maxAccounts;
+        statusState.maxAccounts = message.maxAccounts;
+      }
+      if (message.limits) {
+        if (Number.isFinite(message.limits.devicesPerAccount)) policyState.defaults.devices = message.limits.devicesPerAccount;
+        if (Number.isFinite(message.limits.resourcesPerAccount)) policyState.defaults.resources = message.limits.resourcesPerAccount;
+        if (Number.isFinite(message.limits.broadcastsPerAccount)) policyState.defaults.broadcasts = message.limits.broadcastsPerAccount;
+        if (Number.isFinite(message.limits.broadcastsPerDevice)) policyState.defaults.broadcastsPerDevice = message.limits.broadcastsPerDevice;
+        if (Number.isFinite(message.limits.clipboardMaxBytes)) policyState.defaults.clipboardBytes = message.limits.clipboardMaxBytes;
+      }
+      policyState.persisted = false;
+      return envelope('admin-reply', { id: message.id, ok: true, data: { ...policyState, defaults: { ...policyState.defaults } } });
+    }
     const value = data[message.op];
     return value === undefined ? envelope('admin-reply', { id: message.id, ok: true }) : envelope('admin-reply', { id: message.id, ok: true, data: value });
   };
@@ -235,6 +271,47 @@ async function run() {
     assertEqual(button.closest('.unavailable').querySelector('.unavailable-reason').textContent, en.adminGrantWithdrawReason, 'reason');
     button.click();
     assert(!sockets.some((s) => s.sent.some((m) => String(m.op).startsWith('grant.') && m.op !== 'grant.list')), 'no grant mutation');
+  });
+
+  await check('server status metrics and operator statement render from status reply', () => {
+    const grid = doc.getElementById('admin-server-status');
+    assert(grid, 'status grid present');
+    assert(grid.textContent.includes('1 of 10'), 'accounts count');
+    assert(grid.textContent.includes('2, online: 1'), 'devices online');
+    assert(grid.textContent.includes('1.25.0'), 'server version');
+    assert(grid.textContent.includes(en.adminStatusKeepAwakeActive), 'keep-awake active');
+    assert(grid.textContent.includes('31 days'), 'log retention days');
+    const statement = doc.getElementById('admin-statement');
+    assert(statement, 'statement present');
+    assert(statement.textContent.includes('The exchange server connects your devices'), 'item DE honest text');
+    assert(statement.textContent.includes('This page is served by the exchange server itself'), 'served page notice');
+    assert(statement.textContent.includes('31 days'), 'retention in statement');
+  });
+
+  await check('server limits section sends policy.set and shows transient persistence notice', async () => {
+    const input = doc.getElementById('admin-policy-maxAccounts');
+    assert(input, 'maxAccounts input');
+    input.value = '8';
+    doc.querySelector('[data-command="admin.savePolicy"]').click();
+    const note = await waitFor(() => doc.querySelector('.admin-policy-note'), 'transient persistence note');
+    assertEqual(note.textContent, en.adminPolicyNotPersisted, 'not persisted text');
+    assert(doc.getElementById('admin-limits').textContent.includes('Maximum accounts: 8'), 'updated cap');
+  });
+
+  await check('host settings stay visible and disabled with reason; clicking sends no uncarried op', () => {
+    const sockets = liveSockets;
+    const hostSection = doc.getElementById('admin-host');
+    assert(hostSection, 'host section present');
+    const commands = ['admin.hostAddress', 'admin.hostPort', 'admin.hostConnectionString', 'admin.hostKeepAwake', 'admin.hostLogRetention', 'admin.hostRenewCert'];
+    for (const id of commands) {
+      const button = hostSection.querySelector(`[data-command="${id}"]`);
+      assert(button, `${id} present`);
+      assertEqual(button.getAttribute('aria-disabled'), 'true', `${id} disabled`);
+      const reason = button.closest('.unavailable')?.querySelector('.unavailable-reason')?.textContent ?? '';
+      assert(reason.includes('Fast Media Sorter & Sharing for Windows'), `${id} names Share Manager`);
+      button.click();
+    }
+    assert(!sockets.some((s) => s.sent.some((m) => m.op === 'host.settings')), 'no host.settings sent');
   });
 
   await check('account deletion asks in a dialog; Cancel sends nothing', async () => {

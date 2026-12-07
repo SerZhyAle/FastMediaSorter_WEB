@@ -1,6 +1,8 @@
-// The viewer rows of VIEWER-KEYBOARD (INPUT-PARITY 0.5) that this surface offers. Letters are read
+import { CONFIGURABLE_ACTIONS, matchesChord } from './input-bindings.js';
+
+// The viewer rows of VIEWER-KEYBOARD (INPUT-PARITY 0.9) that this surface offers. Letters are read
 // from the physical key (`code`), so they work on every layout (INPUT-CHORD rule 1). A chord with
-// Ctrl, Alt or the platform key stays the browser's.
+// Ctrl, Alt or the platform key stays the browser's unless explicitly customized.
 
 const letterCommands = Object.freeze({
   KeyY: 'random',
@@ -9,7 +11,12 @@ const letterCommands = Object.freeze({
   KeyF: 'fullscreen',
   KeyS: 'slideshow',
   KeyI: 'randomSlideshow',
+  KeyU: 'undo',
 });
+
+const playerActionIds = new Set(
+  CONFIGURABLE_ACTIONS.filter((a) => a.scope === 'player').map((a) => a.id),
+);
 
 // The player rows of the same table: on a video or audio view. Ctrl+arrows exist only there; any
 // other chord with Ctrl stays the browser's.
@@ -26,10 +33,11 @@ function playerCommand({ key, code, shiftKey, ctrlKey }) {
   return {
     BracketLeft: 'slower', BracketRight: 'faster', Backslash: 'normalSpeed',
     Period: 'frameForward', Comma: 'frameBack', KeyM: 'mute',
+    KeyA: 'cycleAudioTrack', KeyV: 'cycleSubtitleTrack', KeyB: 'toggleBlackScreen', KeyP: 'togglePip',
   }[code] ?? null;
 }
 
-export function viewerCommand(event, { isPlayer = false } = {}) {
+function defaultViewerCommand(event, isPlayer) {
   if (event.altKey || event.metaKey) return null;
   if (isPlayer) {
     const command = playerCommand(event);
@@ -47,10 +55,14 @@ export function viewerCommand(event, { isPlayer = false } = {}) {
     case 'ArrowRight': return isPlayer ? null : 'next';
     case 'ArrowLeft': return isPlayer ? null : 'previous';
     case ' ': return isPlayer || shiftKey ? null : 'next';
+    case 'F2':
+    case 'F6': return shiftKey ? null : 'rename';
     case 'F4': return 'chooseFromList';
+    case 'Delete': return shiftKey ? 'deletePermanent' : 'deleteTrash';
     case 'Escape': return 'back';
     default: break;
   }
+  if (code === 'KeyD') return shiftKey ? 'deletePermanent' : 'deleteTrash';
   if (code === 'NumpadAdd' || key === '+' || key === '=') return 'zoomIn';
   if (code === 'NumpadSubtract' || key === '-') return 'zoomOut';
   if (code === 'NumpadDivide') return 'fit';
@@ -60,9 +72,30 @@ export function viewerCommand(event, { isPlayer = false } = {}) {
   return null;
 }
 
+export function viewerCommand(event, { isPlayer = false, customBindings = null } = {}) {
+  const kb = customBindings?.keyboard;
+  if (kb && typeof kb === 'object') {
+    for (const action of CONFIGURABLE_ACTIONS) {
+      if (!isPlayer && playerActionIds.has(action.id)) continue;
+      const entry = kb[action.id];
+      if (!entry || entry.enabled === false || !entry.chord) continue;
+      if (entry.chord !== action.defaultChord && matchesChord(event, entry.chord)) {
+        return action.id;
+      }
+    }
+  }
+  const fallback = defaultViewerCommand(event, isPlayer);
+  if (!fallback || !kb || typeof kb !== 'object') return fallback;
+  const entry = kb[fallback];
+  if (!entry) return fallback;
+  const action = CONFIGURABLE_ACTIONS.find((a) => a.id === fallback);
+  if (!action) return fallback;
+  if (entry.enabled === false || entry.chord !== action.defaultChord) return null;
+  return fallback;
+}
+
 // The ten destination slots of VIEWER-KEYBOARD: the top-row digits and the keypad digits, read
-// from the physical key so every layout works. Shift+digit (copy) is not offered here; a chord
-// with Ctrl, Alt or the platform key stays the browser's. Returns '0'..'9' or null.
+// from the physical key so every layout works. Shift+digit stays separated for destinationCopySlot.
 export function destinationSlot(event) {
   if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return null;
   const match = /^(Digit|Numpad)([0-9])$/u.exec(event.code ?? '');
@@ -70,6 +103,14 @@ export function destinationSlot(event) {
   // With Num Lock off a keypad key is End, PageDown and the rest, and stays navigation.
   if (match[1] === 'Numpad' && event.key !== match[2]) return null;
   return match[2];
+}
+
+// Shift + top-row digit (matrix row 57, F057): copies the current file into destination folder N.
+// Uses top-row Digit0..9 only, because Shift+Numpad1 arrives as End on Windows.
+export function destinationCopySlot(event) {
+  if (!event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return null;
+  const match = /^Digit([0-9])$/u.exec(event.code ?? '');
+  return match ? match[1] : null;
 }
 
 export const destinationSlots = Object.freeze(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
@@ -98,6 +139,40 @@ export const commandChords = Object.freeze({
   frameBack: ',',
   abLoop: 'Shift+L',
   mute: 'M',
+  cycleAudioTrack: 'A',
+  cycleSubtitleTrack: 'V',
+  toggleBlackScreen: 'B',
   volumeUp: 'Ctrl+Up',
   volumeDown: 'Ctrl+Down',
+  rename: 'F2 / F6',
+  deleteTrash: 'Delete',
+  deletePermanent: 'Shift+Delete',
+  undo: 'U',
+  copyToSlot: 'Shift+1..0',
 });
+
+export function effectiveCommandChords(customBindings = null) {
+  if (!customBindings?.keyboard) return commandChords;
+  const out = { ...commandChords };
+  for (const action of CONFIGURABLE_ACTIONS) {
+    const entry = customBindings.keyboard[action.id];
+    if (!entry) continue;
+    out[action.id] = entry.enabled === false ? '' : entry.chord;
+  }
+  return Object.freeze(out);
+}
+
+export function readerCommand(event) {
+  if (!event) return null;
+  if (event.ctrlKey && !event.altKey && !event.metaKey && event.code === 'KeyF') return 'find';
+  if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (event.key === 'ArrowLeft') return 'htmlBack';
+    if (event.key === 'ArrowRight') return 'htmlForward';
+    return null;
+  }
+  if (event.ctrlKey || event.metaKey) return null;
+  if (event.key === 'PageUp') return 'readerPrev';
+  if (event.key === 'PageDown') return 'readerNext';
+  if (event.key === 'Escape') return 'closePanel';
+  return null;
+}

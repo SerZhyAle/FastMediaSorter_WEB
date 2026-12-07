@@ -1,5 +1,7 @@
-import { element } from './components.js';
+import { element, glyph } from './components.js';
 import { helpEntries } from '../app/help.js';
+
+const helpHead = new URL('../assets/identity/help-head.svg', import.meta.url).href;
 
 // The help layer of CONTEXT-HELP rule 6: a numbered marker on every significant element shown on
 // the live surface, its name as the screen spells it and the fuller text on focus, hover or tap.
@@ -60,6 +62,13 @@ export function visibleName(node) {
   return textOf(node.querySelector('.entry-title, .command-caption')) || node.getAttribute('title') || textOf(node);
 }
 
+// The ICON-SET meaning carried by the control itself, or null when it draws none (CONTEXT-HELP 0.6 item R).
+export function entryGlyph(node) {
+  const icon = node.querySelector(':scope > .glyph[data-glyph]')
+    ?? node.querySelector(':scope > .boolean-cell > .boolean-heading > .boolean-label > .glyph[data-glyph]');
+  return icon?.dataset.glyph || null;
+}
+
 // The one line that says why a function this browser cannot run is disabled (markUnavailable).
 function unavailableReason(node) {
   const disabled = node.matches('[aria-disabled="true"]') ? node : node.querySelector('[aria-disabled="true"]');
@@ -88,6 +97,7 @@ export function openHelpLayer({ scope, title, strings, text, focusEntry = null, 
     ...item,
     number: index + 1,
     name: visibleName(item.node),
+    glyph: entryGlyph(item.node),
     reason: unavailableReason(item.node),
   }));
 
@@ -97,8 +107,9 @@ export function openHelpLayer({ scope, title, strings, text, focusEntry = null, 
   const noteText = element('p', { class: 'help-note-text' });
   const noteReason = element('p', { class: 'help-note-reason', hidden: true });
   const closeButton = element('button', { type: 'button', class: 'command command-secondary help-close', text: strings.helpClose });
+  const mark = element('img', { class: 'help-note-mark', src: helpHead, width: 64, height: 64, alt: strings.appName });
   const note = element('section', { class: 'help-note', 'aria-labelledby': 'help-note-name' }, [
-    noteName, noteText, noteReason,
+    element('div', { class: 'help-note-heading' }, [mark, noteName]), noteText, noteReason,
     element('p', { class: 'help-note-hint', text: strings.helpLayerHint }),
     element('div', { class: 'command-row help-note-actions' }, [closeButton]),
   ]);
@@ -138,7 +149,11 @@ export function openHelpLayer({ scope, title, strings, text, focusEntry = null, 
 
   function showItem(item, pin) {
     current = { item, pin };
-    noteName.textContent = `${item.number}. ${item.name}`;
+    noteName.replaceChildren(
+      doc.createTextNode(`${item.number}. `),
+      ...(item.glyph ? [glyph(item.glyph)] : []),
+      doc.createTextNode(item.name),
+    );
     noteText.textContent = text(item.entry.id);
     noteReason.textContent = item.reason;
     noteReason.hidden = item.reason === '';

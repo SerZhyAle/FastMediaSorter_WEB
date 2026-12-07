@@ -2,9 +2,13 @@
 // time and never reworded (DEVICE-EXCHANGE items CZ, CY, DA and BR):
 //   - the item CZ rows an administration sign-in and session meet, with the rows of items EU and EV
 //     (RECOMMENDATIONS-2026-11-12) and the generic refusal of 7.10;
-//   - the item CY steps those rows name;
+//   - the item CY steps those rows name, in the ladder's words (app/check-ladder.js); `walked` marks the
+//     rows with no reason of their own on the wire;
 //   - the ten reply codes of REMOTE-ADMIN `administration-reply-codes`, which are no rows of item CZ.
-// Read against DEVICE-EXCHANGE 1.12.
+// Read against DEVICE-EXCHANGE 1.12; the ladder against 1.17.
+
+import { honestText } from './account-messages.js';
+import { routeOf, stepText, walkSteps } from './check-ladder.js';
 
 const rows = Object.freeze({
   'admin-disabled': {
@@ -59,6 +63,7 @@ const rows = Object.freeze({
   unanswered: {
     code: 'unanswered',
     step: 'operator',
+    walked: true,
     en: 'The server did not answer.',
     ru: 'Сервер не ответил.',
     uk: 'Сервер не відповів.',
@@ -66,6 +71,7 @@ const rows = Object.freeze({
   unreachable: {
     code: 'unreachable',
     step: 'pc-asleep',
+    walked: true,
     en: 'Cannot reach the server.',
     ru: 'Не удаётся связаться с сервером.',
     uk: 'Не вдається зв\'язатися із сервером.',
@@ -79,24 +85,6 @@ const rows = Object.freeze({
   },
 });
 
-const steps = Object.freeze({
-  'pc-asleep': {
-    en: 'Switch on and wake the device that runs the server or the sharing service, and keep it from going to sleep.',
-    ru: 'Включите и разбудите устройство, на котором работает сервер или сервис шаринга, и не давайте ему засыпать.',
-    uk: 'Увімкніть і розбудіть пристрій, на якому працює сервер або сервіс шарингу, і не давайте йому засинати.',
-  },
-  'sign-in-rate': {
-    en: 'Wait a few seconds and try again: the server takes about one attempt per second.',
-    ru: 'Подождите несколько секунд и попробуйте снова: сервер принимает не больше одной попытки в секунду.',
-    uk: 'Зачекайте кілька секунд і спробуйте знову: сервер приймає не більше однієї спроби на секунду.',
-  },
-  operator: {
-    en: 'Ask whoever runs the server: this can be fixed only on the server\'s side.',
-    ru: 'Обратитесь к тому, кто управляет сервером: исправить это можно только на стороне сервера.',
-    uk: 'Зверніться до того, хто керує сервером: виправити це можна лише на боці сервера.',
-  },
-});
-
 const replyCodes = Object.freeze({
   'bad-request': {
     en: 'The server did not accept this request. Check what was entered and try again.',
@@ -105,8 +93,8 @@ const replyCodes = Object.freeze({
   },
   'no-account': {
     en: 'There is no such account.',
-    ru: 'Такой учётной записи нет.',
-    uk: 'Такого облікового запису немає.',
+    ru: 'Такого аккаунта нет.',
+    uk: 'Такого акаунта немає.',
   },
   exists: {
     en: 'This already exists on the server.',
@@ -156,27 +144,87 @@ function pick(entry, language) {
   return entry[languages.includes(language) ? language : 'en'];
 }
 
-// A sign-in or session row: what happened, then what to try (the step's text, or nothing when the
-// row carries its own advice), and the code for the details line - never the headline (item DA).
-// `id` is a key of the rows above or a wire `refused.reason`; an unknown one is the generic refusal.
-export function rowMessage(id, language) {
+// A sign-in or session row: what happened, then what to try, and the code for the details line - never
+// the headline (item DA). `steps` are the texts to offer one at a time (item CY): the walk for a walked row,
+// the row's one step otherwise, none when the row carries its own advice; `advice` is the first of them.
+// `host` is the server's `host:port`, which decides the steps that apply. `id` is a key of the rows above
+// or a wire `refused.reason`; an unknown one is the generic refusal.
+export function rowMessage(id, language, host = '') {
   const row = rows[id] ?? rows.generic;
+  const steps = walkSteps(row.step, { walked: row.walked === true, route: routeOf(host) }).map((step) => stepText(step, language));
   return Object.freeze({
     code: rows[id] ? row.code : id,
     what: pick(row, language),
-    advice: row.step ? pick(steps[row.step], language) : '',
+    advice: steps[0] ?? '',
+    steps: Object.freeze(steps),
   });
 }
 
 // The words of a failed `admin-reply` code; a code with no row shows the row of `internal`.
 export function replyMessage(code, language) {
   const known = Object.hasOwn(replyCodes, code);
-  return Object.freeze({ code, what: pick(replyCodes[known ? code : 'internal'], language), advice: '' });
+  return Object.freeze({ code, what: pick(replyCodes[known ? code : 'internal'], language), advice: '', steps: Object.freeze([]) });
 }
 
 // The id of the row for a refusal of `admin-auth` itself (item EU): a wrong password has its own row.
 export function signInRowId(reason) {
   return reason === 'bad-credentials' ? 'admin-bad-credentials' : reason;
+}
+
+// The operator visibility statement of DEVICE-EXCHANGE 7.9 (for a server that does not advertise
+// `sealed`) and the log-retention note shared by both sealed and unsealed servers. When the server
+// advertises `sealed`, item DE's honest text from app/account-messages.js is shown verbatim instead.
+const unsealedStatementPoints = Object.freeze({
+  en: Object.freeze([
+    'A broadcast sent through this exchange server can be seen by the operator of this server: the connection ends at the server, so the server handles the broadcast in the clear. It is never written to disk and never kept in memory for longer than about two seconds.',
+    'A live broadcast reached through a tunnel is plain RTSP or HTTP inside the connection to this server, so the operator can see its bytes while they pass.',
+    'The access details of a shared folder (its address, user name and password) are held in memory while the device that shares it is online, and the operator can read them there. They are never written to disk and never logged.',
+    'A shared folder reached through a tunnel stays protected by its own SSH connection: the server carries bytes it cannot read.',
+    'On a server that hosts other people\'s accounts, the operator can see what the points above describe.',
+    'Every device of an account trusts every other device of that account fully: any device can remove another, ask for pairing codes and read the access details of every shared folder of the account. A device can always remove itself.',
+    'The last value sent to a clipboard of this server - a text, a picture or one file, within the account\'s size limit - sits in this server\'s memory and nowhere else: never written to disk, never logged, and lost when the server restarts. While it sits there the operator can read it in the clear. One account holds one value, the newest that arrived whole.',
+  ]),
+  ru: Object.freeze([
+    'Трансляция, идущая через сервер обмена, видна оператору сервера: соединение заканчивается на сервере, и он обрабатывает трансляцию в открытом виде. На диск она не пишется и в памяти держится не дольше пары секунд.',
+    'Прямая трансляция через туннель - это обычный RTSP или HTTP внутри соединения с этим сервером, поэтому оператор видит её байты, пока они проходят.',
+    'Данные доступа к общей папке (адрес, имя пользователя и пароль) хранятся в памяти, пока устройство, которое её раздаёт, в сети, и оператор может их прочитать. На диск они не пишутся и в журнал не попадают.',
+    'Общая папка, к которой подключаются через туннель, остаётся защищённой собственным SSH-соединением: сервер переносит байты, которые не может прочитать.',
+    'На сервере, где живут чужие учётные записи, оператор видит то, что описано выше.',
+    'Каждое устройство учётной записи полностью доверяет каждому другому устройству этой записи: любое устройство может удалить другое, запросить коды сопряжения и прочитать данные доступа всех общих папок записи. Удалить себя может любое устройство.',
+    'Последнее значение, отправленное в буфер этого сервера, - текст, картинка или один файл в пределах размера, установленного для аккаунта, - лежит в памяти этого сервера и нигде больше: на диск не пишется, в журнал не попадает и теряется при перезапуске сервера. Пока оно там, оператор может прочитать его в открытом виде. У аккаунта одно значение - последнее, пришедшее целиком.',
+  ]),
+  uk: Object.freeze([
+    'Трансляція, що йде через сервер обміну, видна оператору сервера: з\'єднання закінчується на сервері, і він обробляє трансляцію у відкритому вигляді. На диск вона не пишеться й у пам\'яті тримається не довше пари секунд.',
+    'Пряма трансляція через тунель - це звичайний RTSP або HTTP усередині з\'єднання з цим сервером, тому оператор бачить її байти, поки вони проходять.',
+    'Дані доступу до спільної папки (адреса, ім\'я користувача й пароль) зберігаються в пам\'яті, поки пристрій, що її роздає, у мережі, і оператор може їх прочитати. На диск вони не пишуться й до журналу не потрапляють.',
+    'Спільна папка, до якої підключаються через тунель, залишається захищеною власним SSH-з\'єднанням: сервер переносить байти, які не може прочитати.',
+    'На сервері, де живуть чужі облікові записи, оператор бачить те, що описано вище.',
+    'Кожен пристрій облікового запису повністю довіряє кожному іншому пристрою цього запису: будь-який пристрій може видалити інший, запросити коди сполучення й прочитати дані доступу всіх спільних папок запису. Видалити себе може будь-який пристрій.',
+    'Останнє значення, надіслане в буфер обміну цього сервера, - текст, картинка або один файл у межах розміру, встановленого для акаунта, - лежить у пам\'яті цього сервера і ніде більше: на диск не пишеться, у журнал не потрапляє і втрачається під час перезапуску сервера. Поки воно там, оператор може прочитати його у відкритому вигляді. В акаунта одне значення - останнє, що прийшло ціліком.',
+  ]),
+});
+
+const retentionWithDays = Object.freeze({
+  en: 'Logs are kept for {days} days. Files follow UTC days and are cleaned daily.',
+  ru: 'Журналы хранятся {days} дней. Файлы создаются по дням UTC и очищаются ежедневно.',
+  uk: 'Журнали зберігаються {days} днів. Файли створюються за днями UTC й очищаються щодня.',
+});
+
+const retentionDefault = Object.freeze({
+  en: 'Logs follow the server\'s configured retention period. Files follow UTC days and are cleaned daily.',
+  ru: 'Журналы хранятся в соответствии с настройкой сервера. Файлы создаются по дням UTC и очищаются ежедневно.',
+  uk: 'Журнали зберігаються відповідно до налаштування сервера. Файли створюються за днями UTC й очищаються щодня.',
+});
+
+export function operatorStatement(status, language) {
+  const sealed = Boolean(status?.sealed);
+  const { honest, servedPage } = honestText(language);
+  const paragraphs = sealed ? [honest, servedPage] : [...pick(unsealedStatementPoints, language), servedPage];
+  const days = Number(status?.logRetentionDays);
+  const retention = Number.isFinite(days) && days > 0
+    ? pick(retentionWithDays, language).replace('{days}', String(Math.floor(days)))
+    : pick(retentionDefault, language);
+  return Object.freeze({ sealed, paragraphs: Object.freeze(paragraphs), retention });
 }
 
 export const messageIds = Object.freeze(Object.keys(rows));

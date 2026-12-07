@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web exchange account gate (FMSWEB-0012)</title>
+  <style>
+    #page { inline-size: 1024px; block-size: 640px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web exchange account gate</h1>
+  <p>
+    The adopted account corpus of DEVICE-EXCHANGE (both connection-string files and the registration,
+    password and pace transcripts of fmsw-224) replayed through the page's own reader, codec and stream,
+    the account session over a fake server, then the real page in a frame with a fake server behind its
+    WebSocket: an invitation link, the honest text, a refusal in two languages, registration with the key
+    kept, a password change, account deletion, a one-time code and signing out, and no secret left in the
+    console, the storage or the page. The verdict is the last line.
+  </p>
+  <iframe id="page" title="Page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./account.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web devices and clipboard gate (FMSWEB-0013)</title>
+  <style>
+    #page { inline-size: 1024px; block-size: 640px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web devices and clipboard gate</h1>
+  <p>
+    The adopted directory and clipboard corpus of DEVICE-EXCHANGE (the directory transcript of server-frames-v2,
+    the clipboard, sealed-devices and sealed-clipboard transcripts of fmsw-234 with the keys of e2e-v1) replayed
+    through the page's own codec, directory model and sealing, the sessions over fake servers, then the real page
+    in a frame with a fake server behind its WebSocket: the device list with presence, folders, broadcasts and the
+    states of item DR, a push applied without a refresh, a device revoked, a file dropped and sent sealed, the value
+    got back and offered to save, a guest account without clipboard actions, and no secret in the console or the
+    page. The verdict is the last line.
+  </p>
+  <iframe id="page" title="Page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./exchange.js"></script>
+</body>
+</html>

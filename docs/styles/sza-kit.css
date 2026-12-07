@@ -1,9 +1,9 @@
 /* ============================================================
-   SZA WEB KIT  —  sza-kit.css   (revision 2026-10-21, PAGE-STYLE 3.3)
+   SZA WEB KIT  —  sza-kit.css   (revision 2026-12-02, PAGE-STYLE 3.14)
    One design system for all SZA web properties (present & future).
    Palette: "Pine + Gold" (dark-green primary, gold secondary accent).
    Drop-in: <link rel="stylesheet" href="sza-kit.css"> OR paste into <style>.
-   Fonts:  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+   Fonts:  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
    Controls implement BUTTONS 2.0, UI-SIZING 1.1, COLLAPSIBLE-GROUP 1.1 and BOOLEAN-OPTION 2.0 directly;
    reference/showcase.html is the rendered example of every component below.
    ============================================================ */
@@ -49,8 +49,8 @@
   --glow:0 0 26px rgba(63,185,80,.28);
   --blob-1:#3fb950; --blob-2:#e3b341; --blob-3:#1f7a33;
   /* type */
-  --font-heading:'Outfit',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --font-body:'Plus Jakarta Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-heading:'Manrope',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-body:'Golos Text',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --font-mono:ui-monospace,"Cascadia Code","SFMono-Regular",Consolas,Menlo,monospace;
   /* metrics */
   --wide:100%; --gutter:clamp(16px,2.5vw,40px); --radius:16px; --radius-sm:10px; --radius-pill:30px;
@@ -146,12 +146,14 @@ img{max-width:100%;height:auto}
 .container{max-width:var(--wide);margin:0 auto;padding:0 var(--gutter);position:relative;z-index:1}
 .section{padding:2rem 0}
 
-/* ---------- STICKY GLASS HEADER ---------- */
+/* ---------- STICKY GLASS HEADER ----------
+   PAGE-STYLE 3.12: the box reaches past the content edge by its border and inner padding, so the brand text stands
+   on the content edge (section 5) and keeps the padding inside the box; never closer than 4px to the viewport. */
 .site-header{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:var(--ui-gap);
-  padding:calc(8px*var(--ui-scale));margin:14px var(--gutter);max-width:var(--wide);
+  padding:calc(8px*var(--ui-scale));margin:14px max(4px,calc(var(--gutter) - 1px - 8px*var(--ui-scale)));max-width:var(--wide);
   border:1px solid var(--border);border-radius:14px;
   background:color-mix(in srgb,var(--bg-2) 78%,transparent);backdrop-filter:saturate(140%) blur(10px)}
-.brand{font-family:var(--font-heading);font-weight:800;font-size:15px;letter-spacing:.2px;margin-inline-start:calc(-1px - 8px*var(--ui-scale));margin-inline-end:auto;padding-inline-end:calc(8px*var(--ui-scale));color:var(--text)}
+.brand{font-family:var(--font-heading);font-weight:800;font-size:15px;letter-spacing:.2px;margin-inline-end:auto;padding-inline-end:calc(8px*var(--ui-scale));color:var(--text)}
 .brand .dot{color:var(--acc)}
 
 /* ---------- CONTROLS : BUTTONS 2.0 + UI-SIZING 1.1 ----------
@@ -202,8 +204,9 @@ img{max-width:100%;height:auto}
 .seg button[aria-pressed="true"],.seg button.on{background:var(--sel-face);color:var(--text);
   text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
 .seg button[aria-pressed="true"]:hover,.seg button.on:hover{background:var(--sel-face-hover)}
-/* PAGE-STYLE 4.3: the theme control is labelled - the app.theme glyph beside its visible word. */
-.theme-btn{font-family:var(--font-heading);font-weight:700}
+/* PAGE-STYLE 4.3 (3.14): icon-only familiar command - app.theme glyph only; carry localized title and aria-label. */
+.theme-btn{padding:0}
+.theme-btn svg{width:var(--ui-glyph);height:var(--ui-glyph)}
 
 /* ---------- HERO ---------- */
 .hero{text-align:left;padding:2rem 0 1.5rem}
@@ -360,9 +363,19 @@ kbd{font-size:.8em;padding:.12em .45em;border-radius:5px;background:var(--bg-3);
    same destination is the hero's own command, so it is a documented overflow policy, not a lost function. */
 @media(max-width:480px){.site-header .btn{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Forced colours (PAGE-STYLE 3.12). A glyph keeps forced-color-adjust:none so its mask still paints, so it takes the
+   system colour of its control here: Chromium resolves currentColor there to the page theme's ink, which vanishes on
+   a contrast theme of the other lightness. A pressed control opts out too, with system colours only, because
+   Chromium drops HighlightText from it after a live theme switch. */
 @media(forced-colors:active){
   .btn,.theme-btn,.seg,.copybox .copy,.to-top,.opt-help{border-color:ButtonText}
-  .btn[aria-pressed="true"],.seg button[aria-pressed="true"]{background:Highlight;color:HighlightText}
+  .btn[aria-pressed="true"],.btn.is-selected,.theme-btn[aria-pressed="true"],.seg button[aria-pressed="true"],.seg button.on,
+  .btn[aria-pressed="true"]:hover,.btn.is-selected:hover,.seg button[aria-pressed="true"]:hover,.seg button.on:hover{
+    forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:ButtonText;outline-color:Highlight}
+  .gi{background-color:CanvasText}
+  .btn .gi,.theme-btn .gi,.copybox .copy .gi,.to-top .gi,.opt-help .gi,.seg button .gi{background-color:ButtonText}
+  a .gi,a.btn .gi{background-color:LinkText}
+  .btn[aria-pressed="true"] .gi,.btn.is-selected .gi,.theme-btn[aria-pressed="true"] .gi,.seg button[aria-pressed="true"] .gi,.seg button.on .gi{background-color:HighlightText}
   .opt-mark{border-color:ButtonText;background:Canvas;color:HighlightText}
   .opt-boxwrap input:checked+.opt-mark{background:Highlight;border-color:Highlight}
 }

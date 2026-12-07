@@ -31,8 +31,11 @@
   "isPartOf": "https://serzhyale.github.io/FastMediaSorter_WEB/ru/"
 }
 </script>
-<link rel="icon" href="../assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+<link rel="icon" href="../assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="../assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="../assets/pinned-tab.svg" color="#0E66CC">
 <script>
 (function(){
   var q=new URLSearchParams(location.search),h=document.documentElement;
@@ -43,6 +46,7 @@
   h.setAttribute('data-ui-profile',pr);
 })();
 </script>
+<link rel="stylesheet" href="../styles/fonts.css">
 <link rel="stylesheet" href="../styles/sza-kit.css">
 <style>
   body{padding-bottom:4rem}
@@ -57,6 +61,8 @@
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--text-2);font-family:var(--font-heading)}
   .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
   .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
   .footer-meta a{color:inherit}
 </style>
@@ -69,7 +75,7 @@
   <div class="seg" role="group" aria-label="Язык">
     <a href="../ru/privacy.html" data-set-lang="ru" aria-pressed="true">RU</a><a href="../privacy.html" data-set-lang="en" aria-pressed="false">EN</a><a href="../uk/privacy.html" data-set-lang="ua" aria-pressed="false">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="Переключить тему"><span class="gi gi-theme" aria-hidden="true"></span><span>Тема</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Включить светлую тему" title="Включить светлую тему"><span class="gi gi-theme" aria-hidden="true"></span></button>
   
 </header>
 <main class="wrap">
@@ -80,11 +86,13 @@
   <section>
     <h2>Разрешения браузера</h2>
     <ul>
-      <li><strong>Чтение локальной папки</strong> (<code>showDirectoryPicker</code>, режим чтения): запрашивается только при выборе папки для просмотра.</li>
+      <li><strong>Чтение локальной папки</strong> (<code>showDirectoryPicker</code>, режим чтения): запрашивается при выборе папки для просмотра или музыки либо восстановлении доступа к сохранённой папке с музыкой. Поддерживающий браузер сохраняет её дескриптор в IndexedDB на этом устройстве.</li>
       <li><strong>Перемещение в папки назначения</strong> (<code>showDirectoryPicker</code>, режим чтения и записи): запрашивается в Chrome и Edge на компьютере только при выборе папок сортировки.</li>
       <li><strong>Буфер обмена</strong> (<code>navigator.clipboard.writeText</code>): используется только при нажатии кнопки копирования.</li>
       <li><strong>Удержание экрана</strong> (<code>navigator.wakeLock</code>): запрашивается только во время работы слайд-шоу.</li>
       <li><strong>Локальное хранилище</strong> (<code>localStorage</code>): хранит язык интерфейса, тему, настройки и список папок назначения на этом устройстве.</li>
+      <li><strong>Защищённые контейнеры и PIN источников</strong> (IndexedDB и память): открытие, упаковка и распаковка <code>.fd-sec</code> (suite 1) выполняются локально в браузере; необязательный пароль вкладки хранится только в её памяти и сбрасывается при ошибке, тайм-ауте, перезагрузке или переходе. Для локального PIN сохранённой папки в IndexedDB (<code>fms-web-source-pins</code>) хранятся только солёные верификаторы PBKDF2-SHA-256, не попадающие в журналы, диагностику и резервные копии.</li>
+      <li><strong>Языковые пакеты</strong> (IndexedDB): загруженные или импортированные вами пакеты распознавания и перевода хранятся в локальной IndexedDB (<code>fms-web-ocr-packs</code>), пока вы их не удалите. Удаление пакета сохраняет ваши файлы, результаты и выбор языков.</li>
     </ul>
   </section>
   <section>
@@ -92,6 +100,8 @@
     <ul>
       <li>Страница продукта и режим локальных файлов не выполняют сторонних сетевых запросов.</li>
       <li>При подключении учётной записи обмена браузер общается по HTTPS/WSS только с тем адресом Media Exchange Server, который вы ввели или открыли из приглашения.</li>
+      <li>На экране «Интернет-потоки» явное обновление каталога загружает архив STREAM-BANK с <code>raw.githubusercontent.com</code>, а запускаемые пользователем воспроизведение, метаданные ICY, импорт плейлиста по URL и сохранение в MP4 обращаются только к выбранному источнику потока или плейлиста и его ресурсам по правилам CORS и TLS браузера.</li>
+      <li>На экране «Распознавание и перевод» начатая вами загрузка языкового пакета получает закреплённые файлы моделей с <code>raw.githubusercontent.com</code> (распознавание, Tesseract <code>tessdata_fast</code> 4.1.0) или <code>firefox-settings-attachments.cdn.mozilla.net</code> (модели перевода Mozilla) либо из указанной вами папки на том же сайте, без cookie и без referrer, и проверяет каждый файл по его SHA-256 перед использованием. Источник узнаёт адрес вашего подключения и запрошенный пакет; изображения и распознанный или переведённый текст обрабатываются на этом устройстве и никуда не отправляются.</li>
       <li>Закрытый ключ устройства остаётся в браузере и никогда не отправляется на сервер, не попадает в журнал и экспорт.</li>
     </ul>
   </section>
@@ -122,9 +132,15 @@
     a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
   });
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0442\u0451\u043c\u043d\u0443\u044e \u0442\u0435\u043c\u0443":"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0441\u0432\u0435\u0442\u043b\u0443\u044e \u0442\u0435\u043c\u0443";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{localStorage.setItem('sza-theme',n)}catch(e){}
   });
   var tt=document.getElementById('toTop');

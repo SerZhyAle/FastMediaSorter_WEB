@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web remote folders gate (FMSWEB-0018)</title>
+  <style>
+    #stage { inline-size: 1024px; padding: 8px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web remote folders gate</h1>
+  <p>
+    Exercises the remote folder consumer of FMSWEB-0018: the 14 replay checks of tests/folder-replay.js
+    (sealedAccess, host-key pinning, PIN keyboard-interactive proof, streaming download via save picker
+    and sink fallback, upload, recursive copy, move/rename, transparent reconnect, idle close and tab leave),
+    plus six DOM and localization checks for folderOpenButton, folderSection, drag-and-drop upload,
+    move/delete confirmations naming file and device, and EN/RU/UK parity. The verdict is the last line.
+  </p>
+  <div id="stage"></div>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./folder.js"></script>
+</body>
+</html>

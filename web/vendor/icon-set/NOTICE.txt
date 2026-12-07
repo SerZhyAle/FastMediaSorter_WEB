@@ -1,6 +1,52 @@
 Glyphs in this folder are the generated SVG files of the shared ICON-SET vocabulary
-(contracts catalog, iconography/glyphs), copied unchanged. Ten glyphs were vendored at
-ICON-SET 0.39; action.choose-file.svg was added unchanged at ICON-SET 0.41.
+(contracts catalog, iconography/glyphs), copied unchanged.
+
+Currently vendored (42 active glyphs):
+- action.choose-file.svg (added unchanged at ICON-SET 0.41)
+- action.choose-folder.svg (added unchanged for FMSWEB-0122)
+- action.clear-input.svg (added unchanged for FMSWEB-0095)
+- action.copy.svg (added unchanged for FMSWEB-0122)
+- action.edit.svg (added unchanged for FMSWEB-0122)
+- action.export.svg (added unchanged for FMSWEB-0095)
+- action.extract-text.svg (added unchanged for FMSWEB-0101)
+- action.import.svg (added unchanged for FMSWEB-0095)
+- action.print.svg (added unchanged for FMSWEB-0122)
+- action.read-aloud.svg (added unchanged for FMSWEB-0122)
+- action.reset.svg (added unchanged for FMSWEB-0095)
+- action.search.svg (added unchanged for FMSWEB-0095)
+- action.secure.svg (added unchanged for FMSWEB-0102)
+- action.text-larger.svg (added unchanged for FMSWEB-0122)
+- action.text-settings.svg (added unchanged for FMSWEB-0122)
+- action.text-smaller.svg (added unchanged for FMSWEB-0122)
+- action.translate.svg (added unchanged for FMSWEB-0101)
+- action.unsecure.svg (added unchanged for FMSWEB-0102)
+- app.help.svg
+- app.info.svg
+- app.settings.svg
+- app.shortcuts.svg (added unchanged for FMSWEB-0095)
+- app.tour.svg (added unchanged for FMSWEB-0095)
+- content.folder.svg
+- content.secret-file.svg (added unchanged for FMSWEB-0102)
+- feature.camera-ocr.svg (added unchanged for FMSWEB-0101)
+- media.stop.svg (added unchanged for FMSWEB-0122)
+- nav.back.svg
+- nav.close.svg (added unchanged for FMSWEB-0122)
+- nav.contents.svg (added unchanged for FMSWEB-0122)
+- nav.forward.svg (added unchanged for FMSWEB-0122)
+- nav.go-to.svg
+- nav.menu.svg
+- nav.more.svg (added unchanged for FMSWEB-0122)
+- nav.open-external.svg (added unchanged for FMSWEB-0122)
+- nav.page-down.svg (added unchanged for FMSWEB-0122)
+- nav.page-up.svg (added unchanged for FMSWEB-0122)
+- source.cloud.svg (added unchanged for FMSWEB-0103)
+- source.exchange-server.svg
+- status.locked.svg (added unchanged for FMSWEB-0102)
+- status.locked--off.svg (added unchanged for FMSWEB-0102)
+- system.storage.svg (added unchanged for FMSWEB-0095)
+
+(app.theme.svg and app.language.svg were removed in FMSWEB-0073 after FMSWEB-0032
+moved General settings legends to plain text.)
 
 Most drawings derive from Material Icons by Google, licensed under the Apache License,
 Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). The remaining drawings were

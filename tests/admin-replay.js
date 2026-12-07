@@ -301,22 +301,40 @@ export async function runReplay({ vector, check }) {
     return JSON.stringify(rest);
   }
 
-  await check('surface: sign-in loads accounts, invitations and the shared invitation, nothing else', async () => {
+  await check('surface: sign-in loads status, policy, accounts, invitations and the shared invitation', async () => {
     const { session, seen, sockets } = await sessionWithServer();
     await tick();
     assertEqual(session.state.phase, 'ready', 'phase');
-    assertEqual(seen.filter((m) => m.type === 'admin-request').map((m) => m.op).join(','), 'account.list,invitation.list,shared_invitation.status', 'requests');
+    assertEqual(
+      seen.filter((m) => m.type === 'admin-request').map((m) => m.op).join(','),
+      'status,policy.status,account.list,invitation.list,shared_invitation.status',
+      'requests',
+    );
+    assertEqual(session.state.serverStatus.accounts, 1, 'status accounts');
+    assertEqual(session.state.serverStatus.maxAccounts, 10, 'status maxAccounts');
+    assertEqual(session.state.serverStatus.keepAwake, false, 'status keepAwake');
+    assertEqual(session.state.serverStatus.keepAwakeActive, false, 'status keepAwakeActive');
+    assertEqual(session.state.serverStatus.logRetentionDays, 0, 'status logRetentionDays');
+    assertEqual(session.state.serverStatus.sealed, false, 'status sealed');
+    assertEqual(session.state.policy.maxAccounts, 10, 'policy maxAccounts');
+    assertEqual(session.state.policy.defaults.devices, 64, 'policy defaults');
+    assertEqual(session.state.policy.persisted, true, 'policy persisted');
     assertEqual(session.state.accounts[0].login, 'alice', 'accounts read');
     assertEqual(session.state.invitations.length, 1, 'invitations read');
     assertEqual(session.state.shared.enabled, false, 'shared read');
     session.signOut();
     assertEqual(decodeFrame(sockets[0].sent.at(-1)).type, 'bye', 'bye on sign-out');
     assertEqual(session.state.phase, 'signin', 'back to sign-in');
+    assertEqual(session.state.serverStatus, null, 'status dropped');
+    assertEqual(session.state.policy, null, 'policy dropped');
     assertEqual(session.state.accounts.length, 0, 'lists dropped');
   });
 
   await check('surface: each operation sends exactly the members of the transcript', async () => {
     const { session, seen } = await sessionWithServer();
+    await session.setPolicy({ maxAccounts: 8 });
+    const policyNotice = session.state.notice;
+    const updatedPolicy = { ...session.state.policy };
     await session.addAccount('bob', 'member', 'BobPassword123!');
     await session.setLimits('bob', { devicesPerAccount: 4, resourcesPerAccount: null, broadcastsPerAccount: null, broadcastsPerDevice: null, clipboardMaxBytes: null });
     await session.resetPassword('bob', 'NewBobPassword123!');
@@ -330,16 +348,19 @@ export async function runReplay({ vector, check }) {
     const revokeNotice = session.state.notice;
     await session.removeAccount('bob');
     const sent = new Map(seen.filter((m) => m.type === 'admin-request').map((m) => [m.op, m]));
-    for (const op of ['account.add', 'account.limits', 'account.passwd', 'invitation.create', 'invitation.withdraw', 'shared_invitation.set', 'device.list', 'device.revoke', 'grant.list', 'account.remove']) {
+    for (const op of ['status', 'policy.status', 'policy.set', 'account.add', 'account.limits', 'account.passwd', 'invitation.create', 'invitation.withdraw', 'shared_invitation.set', 'device.list', 'device.revoke', 'grant.list', 'account.remove']) {
       assert(sent.has(op), `${op} sent`);
       assertEqual(membersOf(sent.get(op)), transcriptMembers(op), `${op} members`);
     }
+    assertEqual(updatedPolicy.maxAccounts, 8, 'policy cap updated');
+    assertEqual(updatedPolicy.persisted, false, 'transient persistence kept');
+    assertEqual(policyNotice?.key, 'adminPolicySavedTransient', 'transient notice');
     assertEqual(created.kind, 'invitation', 'one-time invitation');
     assertEqual(created.code, 'ov-XE90wR-a01wACHjnV4w', 'code shown once');
     assert(created.connectionString.startsWith('FMSEXCH1:'), 'connection string from the reply');
     assertEqual(session.state.oneTime, null, 'dismissed');
     assertEqual(revokeNotice?.code, 'not-found', 'reply code kept as the notice');
-    const never = ['grant.add', 'grant.remove', 'host.settings', 'policy.set', 'account.kind', 'device.pairing-code', 'status'];
+    const never = ['grant.add', 'grant.remove', 'host.settings', 'account.kind', 'device.pairing-code'];
     assert(!seen.some((m) => never.includes(m.op)), 'no uncarried or unordered operation sent');
     session.signOut();
   });
@@ -395,6 +416,12 @@ export async function runReplay({ vector, check }) {
     assertEqual(rowMessage('rate-limited', 'ru').advice, 'Подождите несколько секунд и попробуйте снова: сервер принимает не больше одной попытки в секунду.', 'step sign-in-rate');
     assertEqual(rowMessage('something-new', 'uk').what, 'Сервер відмовив у цьому.', 'generic refusal');
     assertEqual(rowMessage('something-new', 'uk').code, 'something-new', 'code kept for details');
+    const walked = rowMessage('unreachable', 'en', '192.168.1.5:22022');
+    assertEqual(walked.steps.length, 13, 'unreachable walks the steps of the own network (item CY)');
+    assertEqual(walked.steps[0], walked.advice, 'the walk starts at the row step');
+    assertEqual(rowMessage('unreachable', 'en', 'exchange.example.org:443').steps.length, 12, 'and those of the internet');
+    assertEqual(rowMessage('rate-limited', 'en', '192.168.1.5:22022').steps.length, 1, 'a wire reason offers its one step');
+    assertEqual(rowMessage('admin-disabled', 'en').steps.length, 0, 'a row with its own advice offers none');
     assertEqual(replyCodeIds.length, 10, 'ten reply codes');
     assertEqual(replyMessage('mystery', 'en').what, replyMessage('internal', 'en').what, 'unknown reply code shows internal');
   });

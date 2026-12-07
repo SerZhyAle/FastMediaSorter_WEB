@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web editing and Notes test (FMSWEB-0098)</title>
+  <style>
+    #page { inline-size: 1200px; block-size: 800px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web editing and Notes test</h1>
+  <p>
+    Checks image editing, blank canvas, TXT/Markdown editing, animation-to-MP4 support, and the
+    #/notes surface in EN, RU and UK. The verdict is the last line.
+  </p>
+  <iframe id="page" title="Page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./editing-notes.js"></script>
+</body>
+</html>

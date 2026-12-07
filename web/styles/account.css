@@ -1,0 +1,170 @@
+/* Exchange account block. Colours come only from palette.css tokens. */
+
+.account { display: flex; flex-direction: column; gap: var(--group-gap); max-inline-size: 48rem; margin-block-end: var(--group-gap); }
+.account-section { display: flex; flex-direction: column; gap: var(--gap); }
+.account-section p { margin: 0; }
+.account-form { display: flex; flex-direction: column; gap: var(--gap); }
+.account-form .choice-group { margin: 0; }
+.account-field { max-inline-size: 28rem; }
+.account-destination { margin: 0; overflow-wrap: anywhere; }
+.account-caption { color: var(--text-muted); }
+.account-fingerprint code { overflow-wrap: anywhere; }
+.account-invitation { display: flex; flex-direction: column; gap: var(--gap); }
+.account-notice:empty { display: none; }
+.account-notice p { margin: 0; }
+.account-message {
+  border-inline-start: calc(4px * var(--ui-scale)) solid var(--warning);
+  padding-inline-start: var(--gap);
+}
+.account-message p { margin: 0 0 calc(4px * var(--ui-scale)); }
+.account-message-what { font-weight: 600; }
+.account-message-details summary { cursor: pointer; color: var(--text-muted); }
+.account-actions { justify-content: flex-end; }
+.account-dialog {
+  max-inline-size: min(32rem, 90vw);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  padding: var(--group-gap);
+}
+.account-dialog::backdrop { background: var(--scrim); }
+
+/* Pairing code and Pass-the-server panels (FMSWEB-0086). */
+.account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  padding: var(--gap);
+}
+.account-panel h3 { margin: 0; font-size: 1rem; }
+.account-secret { margin: 0; overflow-wrap: anywhere; }
+.account-secret code { font-size: 1rem; user-select: all; }
+.account-wrap { overflow-wrap: anywhere; }
+.account-qr { inline-size: min(16rem, 100%); block-size: auto; }
+/* fixed-colour: a QR code is read by a camera, so it stays dark on light in every theme. */
+.account-qr-light { fill: #ffffff; }
+/* fixed-colour: the dark modules of the QR code, as above. */
+.account-qr-dark { fill: #000000; }
+
+/* Devices of the account: presence is a word, never a colour alone. */
+.attached-folder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.attached-folder-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.attached-folder-meta { display: flex; flex-direction: column; gap: calc(2px * var(--ui-scale)); }
+.attached-folder-status { font-size: 0.9375rem; color: var(--text-muted); }
+.attached-status-available { color: var(--text-primary); font-weight: 600; }
+.device-folder-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.device-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.device-item {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.device-name { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.device-self { font-weight: 400; color: var(--text-muted); }
+.device-program, .device-presence.device-offline { color: var(--text-muted); }
+.device-state {
+  border-inline-start: calc(4px * var(--ui-scale)) solid var(--warning);
+  padding-inline-start: var(--gap);
+}
+.device-group-title { margin: calc(4px * var(--ui-scale)) 0 0; font-size: 0.9375rem; }
+.device-folders, .device-broadcasts { margin: 0; padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.device-broadcast { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.device-broadcast .explanation { flex-basis: 100%; }
+
+/* Now playing: the state is a line of words, never a colour alone. The picture is at most 40rem wide. */
+.broadcast-name { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.broadcast-from { color: var(--text-muted); }
+.broadcast-stage {
+  position: relative;
+  inline-size: min(100%, 40rem);
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--surface-sunken);
+  border-radius: var(--radius);
+}
+.broadcast-stage.is-sound-only { aspect-ratio: auto; }
+.broadcast-media { inline-size: 100%; block-size: 100%; }
+.broadcast-media.is-sound-only { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
+.broadcast-sound-only { margin: 0; padding: var(--gap); font-weight: 700; }
+.broadcast-state { font-weight: 600; }
+.broadcast-password { max-inline-size: 28rem; }
+
+/* Clipboard on the server. */
+.clipboard-progress { display: flex; flex-direction: column; gap: calc(4px * var(--ui-scale)); }
+.clipboard-progress progress { inline-size: min(28rem, 100%); accent-color: var(--accent); }
+.clipboard-paste { inline-size: min(28rem, 100%); resize: vertical; }
+.clipboard-paste-field { display: flex; flex-direction: column; gap: calc(4px * var(--ui-scale)); }
+.clipboard-received {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.clipboard-received h3 { margin: 0; font-size: 1rem; }
+
+/* My broadcasts work surface (FMSWEB-0035). */
+.broadcasts-header-actions { justify-content: flex-start; }
+.broadcasts-page .stale-note { color: var(--text-muted); }
+
+/* Remote folder browser through the exchange tunnel (FMSWEB-0018). */
+.folder-path { margin: 0; overflow-wrap: anywhere; }
+.folder-commands { justify-content: flex-start; }
+.folder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.folder-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.folder-entry-name { font-weight: 600; overflow-wrap: anywhere; }
+.folder-entry-size { color: var(--text-muted); }
+.folder-entry-commands { margin-inline-start: auto; }
+.account-section.is-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: var(--gap);
+}
+
+/* Settings standard section and group-selection dialog (FMSWEB-0096). */
+.settings-standard-meta { color: var(--text-muted); }
+.settings-standard-dialog { display: flex; flex-direction: column; gap: var(--gap); max-block-size: 90dvh; overflow-y: auto; }
+.settings-standard-dialog:not([open]) { display: none; }
+.settings-standard-dialog h3 { margin: 0; font-size: 1.0625rem; }
+.settings-standard-dialog p { margin: 0; }
+.settings-standard-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.settings-standard-groups legend { padding-inline: 0.25rem; font-weight: 600; }
+.settings-standard-group-row { display: flex; flex-direction: column; gap: calc(2px * var(--ui-scale)); }
+.settings-standard-group-label { display: flex; align-items: center; gap: var(--gap); font-weight: 600; cursor: pointer; }
+.settings-standard-group-title { overflow-wrap: anywhere; }
+.settings-standard-group-desc { padding-inline-start: calc(20px + var(--gap)); }

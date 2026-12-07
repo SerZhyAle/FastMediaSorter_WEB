@@ -27,6 +27,18 @@ export function readValue(key, fallback) {
   }
 }
 
+export function removeValue(key) {
+  const store = storage();
+  if (!store) return false;
+  try {
+    store.removeItem(namespace + key);
+    return true;
+  } catch (error) {
+    log.warn(`stored value ${key} was not removed (${error && error.name})`);
+    return false;
+  }
+}
+
 export function writeValue(key, value) {
   const store = storage();
   if (!store) return false;

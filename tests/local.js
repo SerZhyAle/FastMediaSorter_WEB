@@ -4,14 +4,19 @@
 
 import { classify, extensionTable, isExcluded } from '../web/app/media-kind.js';
 import { arrange, parseJump, prepareEntries, randomIndex, step } from '../web/app/browse.js';
-import { destinationSlot, viewerCommand } from '../web/app/viewer-keys.js';
+import { destinationCopySlot, destinationSlot, viewerCommand } from '../web/app/viewer-keys.js';
 import { createLocalBrowser } from '../web/app/local-browser.js';
 import { sourceFromFileList } from '../web/data/local-files.js';
-import { moveFile } from '../web/data/local-move.js';
+import { findFreeName, moveFile } from '../web/data/local-move.js';
+import { createSha256, hexDigest } from '../web/data/file-hash.js';
 import { missingKeys } from '../web/app/strings.js';
 import { createPlayerControl, formatTime, mediaErrorKind, nextSpeed, seekSteps, sniffContainer } from '../web/app/media-player.js';
+import { classifyMediaUrl } from '../web/app/media-url.js';
+import { detectStereoProjection } from '../web/app/stereo-projection.js';
+import { parseSrt } from '../web/data/subtitles.js';
 
-const declaredChecks = 21;
+const declaredChecks = 29;
+const smokeClock = 'real';
 const results = document.getElementById('results');
 const lines = [];
 let failures = 0;
@@ -479,6 +484,93 @@ async function run() {
     assertEqual(doc.querySelector('.local-viewer').hidden, true, 'the next Esc closed the viewer');
   });
 
+  await check('batch selection checkboxes show the batch toolbar and clear cleanly', () => {
+    const firstCheck = doc.querySelector('.local-item-check');
+    assert(firstCheck, 'selection checkbox present');
+    firstCheck.click();
+    const batch = doc.querySelector('#local-batch');
+    assert(batch && !batch.hidden, 'batch bar visible when an item is selected');
+    const clearBtn = doc.querySelector('[data-command="local.batchClear"]');
+    assert(clearBtn, 'clear selection button present');
+    clearBtn.click();
+    assertEqual(doc.querySelector('#local-batch').hidden, true, 'batch bar hides after clearing');
+  });
+
+  await check('file info dialog, overlay toggle and perspective options exist and open cleanly', async () => {
+    doc.querySelector('.local-item[data-index="0"]').click();
+    const overlayBtn = doc.querySelector('[data-command="viewer.overlay"]');
+    assert(overlayBtn, 'overlay toggle shown');
+    overlayBtn.click();
+    assertEqual(doc.querySelector('.viewer-overlay').hidden, false, 'info overlay visible');
+    const infoBtn = doc.querySelector('[data-command="viewer.info"]');
+    assert(infoBtn, 'file info button shown');
+    infoBtn.click();
+    for (let wait = 0; wait < 50 && !doc.querySelector('#viewer-info-dialog .info-grid'); wait += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert(doc.querySelector('#viewer-info-dialog .info-grid'), 'file info dialog populated');
+    assert(doc.querySelector('#local-options'), 'local options panel present');
+    assert(doc.querySelector('[data-command="local.openArchive"]'), 'open archive control present');
+    doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assertEqual(doc.querySelector('#viewer-info-dialog'), null, 'Esc closed file info dialog');
+    doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assertEqual(doc.querySelector('.local-viewer').hidden, true, 'Esc closed viewer');
+  });
+
+  await check('Shift+digit copy, rename, trash and undo keys follow INPUT-PARITY', () => {
+    assertEqual(destinationCopySlot({ code: 'Digit4', key: '$', shiftKey: true }), '4', 'Shift+4 copy slot');
+    assertEqual(destinationCopySlot({ code: 'Digit4', key: '4', shiftKey: false }), null, 'bare 4 is move not copy');
+    assertEqual(viewerCommand({ key: 'F6', code: 'F6', shiftKey: false }), 'rename', 'F6 rename');
+    assertEqual(viewerCommand({ key: 'Delete', code: 'Delete', shiftKey: false }), 'deleteTrash', 'Delete trash');
+    assertEqual(viewerCommand({ key: 'Delete', code: 'Delete', shiftKey: true }), 'deletePermanent', 'Shift+Delete permanent');
+    assertEqual(viewerCommand({ key: 'u', code: 'KeyU', shiftKey: false }), 'undo', 'U undo');
+  });
+
+  await check('FreeNameRule and pure-JS SHA-256 produce deterministic results', async () => {
+    const taken = new Set(['pic.jpg', 'pic (2).jpg']);
+    assertEqual(await findFreeName('pic.jpg', async (n) => taken.has(n)), 'pic (3).jpg', 'FreeNameRule next slot');
+    const digest = hexDigest(createSha256().update(new TextEncoder().encode('abc')).digest());
+    assertEqual(digest, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'SHA-256 abc vector');
+  });
+
+  await check('local file-ops controls stay visible and disabled with reason on read-only sources', () => {
+    const newFolderBtn = doc.querySelector('[data-command="local.newFolder"]');
+    assert(newFolderBtn, 'New folder button shown');
+    assertEqual(newFolderBtn.getAttribute('aria-disabled'), 'true', 'New folder disabled on read-only drop');
+    assert(doc.querySelector('[data-command="local.undo"]'), 'Undo button shown');
+    assert(doc.querySelector('[data-command="local.trash"]'), 'App trash button shown');
+    assert(doc.querySelector('[data-command="local.tools"]'), 'File tools button shown');
+    doc.querySelector('.local-item[data-index="0"]').click();
+    assertEqual(doc.querySelector('[data-command="viewer.rename"]').getAttribute('aria-disabled'), 'true', 'viewer rename disabled on read-only');
+    assertEqual(doc.querySelector('[data-command="viewer.deleteTrash"]').getAttribute('aria-disabled'), 'true', 'viewer trash disabled on read-only');
+    assert(doc.querySelector('[data-command="viewer.destOverlay"]'), 'destination overlay toggle shown');
+    doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+
+  await check('extended player keys A, V, B and P follow INPUT-PARITY', () => {
+    assertEqual(viewerCommand({ key: 'a', code: 'KeyA', shiftKey: false }, { isPlayer: true }), 'cycleAudioTrack', 'A audio track');
+    assertEqual(viewerCommand({ key: 'v', code: 'KeyV', shiftKey: false }, { isPlayer: true }), 'cycleSubtitleTrack', 'V subtitle track');
+    assertEqual(viewerCommand({ key: 'b', code: 'KeyB', shiftKey: false }, { isPlayer: true }), 'toggleBlackScreen', 'B black screen');
+    assertEqual(viewerCommand({ key: 'p', code: 'KeyP', shiftKey: false }, { isPlayer: true }), 'togglePip', 'P PiP');
+  });
+
+  await check('subtitle parser, Open URL classifier and stereo detector work deterministically', () => {
+    const cues = parseSrt('1\n00:00:01,000 --> 00:00:02,000\nLine one\n');
+    assertEqual(cues.length, 1, 'SRT cue parsed');
+    assertEqual(classifyMediaUrl('https://example.com/a.mp4').ok, true, 'https URL accepted');
+    assertEqual(classifyMediaUrl('smb://host/share/a.mp4').reason, 'native-protocol', 'smb refused honestly');
+    assertEqual(detectStereoProjection('clip_SBS_360.mp4', 3840, 1920).stereo, 'sbs', 'SBS detected');
+  });
+
+  await check('Open URL button renders on local surface and opens URL dialog', () => {
+    const openUrlBtn = doc.querySelector('[data-command="local.openUrl"]');
+    assert(openUrlBtn, 'Open URL button present');
+    openUrlBtn.click();
+    const dlg = doc.querySelector('#open-url-dialog');
+    assert(dlg, 'Open URL dialog opened');
+    doc.querySelector('[data-command="openUrl.cancel"]').click();
+    assertEqual(doc.querySelector('#open-url-dialog'), null, 'Open URL dialog closed cleanly');
+  });
+
+  localStorage.removeItem('fms-web.local-settings');
   localStorage.removeItem('fms-web.slideshow-interval');
   localStorage.removeItem('fms-web.local-view');
   localStorage.removeItem('fms-web.preferences');

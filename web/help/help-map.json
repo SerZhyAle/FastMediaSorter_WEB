@@ -6,8 +6,20 @@
     { "id": "start",            "name": "Choose where to start", "form": "layer", "help": "start" },
     { "id": "local",            "name": "Files on this device",  "form": "layer", "help": "local-files" },
     { "id": "exchange",         "name": "Exchange account",      "form": "layer", "help": "exchange-account" },
+    { "id": "broadcasts",       "name": "My broadcasts",         "form": "layer", "help": "broadcasts" },
     { "id": "admin",            "name": "Manage server",         "form": "layer", "help": "server-administration" },
+    { "id": "external-control", "name": "External control",      "form": "layer", "help": "external-control" },
+    { "id": "notes",            "name": "Notes",                 "form": "layer", "help": "notes" },
+    { "id": "capture",          "name": "Capture",               "form": "layer", "help": "capture" },
+    { "id": "ocr",              "name": "OCR and translation",   "form": "layer", "help": "ocr" },
+    { "id": "streams",          "name": "Internet streams",      "form": "layer", "help": "streams" },
+    { "id": "tools",            "name": "Tools and shortcuts",   "form": "layer", "help": "tools" },
+    { "id": "cloud",            "name": "Cloud drives",          "form": "layer", "help": "cloud" },
     { "id": "settings.general", "name": "General",               "form": "layer", "help": "settings-general" },
+    { "id": "settings.input",   "name": "Input",                 "form": "layer", "help": "settings-input" },
+    { "id": "settings.backup",  "name": "Backup and restore",    "form": "layer", "help": "settings-backup" },
+    { "id": "settings.storage", "name": "Storage",               "form": "layer", "help": "settings-storage" },
+    { "id": "settings.diagnostics", "name": "Diagnostics",       "form": "layer", "help": "settings-diagnostics" },
     { "id": "settings.about",   "name": "About",                 "form": "layer", "help": "settings-about" }
   ]
 }

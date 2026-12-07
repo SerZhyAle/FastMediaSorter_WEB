@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web broadcaster (FMSWEB-0088)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web broadcaster</h1>
+  <p>
+    Runs the browser broadcaster's byte layers in this engine: the encoder and capture report, the sealed relay
+    records written and read back with this browser's WebCrypto, MPEG-TS muxed and demuxed again from a real phone
+    sample, the descriptor barcode and link through this browser's compression streams, the link verifiers, and the
+    prepared-broadcast store sealing and reopening its secrets in this browser's IndexedDB.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./broadcaster.js"></script>
+</body>
+</html>

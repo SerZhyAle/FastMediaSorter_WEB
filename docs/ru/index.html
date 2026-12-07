@@ -38,8 +38,11 @@
   }
 }
 </script>
-<link rel="icon" href="../assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+<link rel="icon" href="../assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="../assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="../assets/pinned-tab.svg" color="#0E66CC">
 <script>
 (function(){
   var q=new URLSearchParams(location.search),h=document.documentElement;
@@ -50,6 +53,7 @@
   h.setAttribute('data-ui-profile',pr);
 })();
 </script>
+<link rel="stylesheet" href="../styles/fonts.css">
 <link rel="stylesheet" href="../styles/sza-kit.css">
 <style>
   body{padding-bottom:4rem}
@@ -64,6 +68,8 @@
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--text-2);font-family:var(--font-heading)}
   .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
   .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
   .footer-meta a{color:inherit}
 </style>
@@ -76,7 +82,7 @@
   <div class="seg" role="group" aria-label="Язык">
     <a href="../ru/" data-set-lang="ru" aria-pressed="true">RU</a><a href="../" data-set-lang="en" aria-pressed="false">EN</a><a href="../uk/" data-set-lang="ua" aria-pressed="false">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="Переключить тему"><span class="gi gi-theme" aria-hidden="true"></span><span>Тема</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Включить светлую тему" title="Включить светлую тему"><span class="gi gi-theme" aria-hidden="true"></span></button>
   <a class="btn btn-primary" href="#get">Начать</a>
 </header>
 <main class="wrap">
@@ -94,10 +100,12 @@
   </section>
 
   <section class="cards" aria-label="Scenarios">
-    <article class="card"><h2>Просмотр и воспроизведение локальных медиа</h2><p>Откройте локальную папку в браузере, чтобы смотреть фото и анимацию, воспроизводить видео и аудио и запускать слайд-шоу с удержанием экрана.</p></article>
+    <article class="card"><h2>Просмотр и воспроизведение локальных медиа</h2><p>Откройте локальную папку, чтобы смотреть фото, воспроизводить видео и аудио и запускать слайд-шоу с музыкой из отдельной папки.</p></article>
     <article class="card"><h2>Сортировка по папкам назначения</h2><p>Выберите до десяти папок назначения и нажимайте 1-9 или 0, чтобы переместить открытый файл и перейти к следующему. Файлы с тем же именем не перезаписываются.</p><p class="caveat">Перемещение файлов в папки назначения работает в Chrome и Edge на компьютере; в остальных браузерах элемент остаётся видимым и отключённым с указанием причины.</p></article>
     <article class="card"><h2>Учётная запись обмена и буфер</h2><p>Подключите браузер как ещё одно устройство к Media Exchange Server: регистрируйтесь по приглашению, смотрите устройства и папки, принимайте трансляции и используйте общий буфер.</p></article>
+    <article class="card"><h2>Внешнее управление</h2><p>Отправляйте команды, доступные на устройстве вашего аккаунта. Подтвердите отправку команд изменения данных, питания или терминала.</p></article>
     <article class="card"><h2>Администрирование сервера и диагностика</h2><p>Управляйте сервером Media Exchange Server из браузера и сохраняйте локальный ZIP-отчёт диагностики без имён файлов, паролей и ключей.</p></article>
+    <article class="card"><h2>Распознавание и перевод текста на изображениях</h2><p>Нажмите T на изображении, чтобы прочитать текст и наложить перевод поверх него в цветах самого изображения, или превратите фото либо снимок экрана в текст и сохраните его в .txt. Распознавание и перевод выполняются на вашем устройстве.</p><p class="caveat">Языковые пакеты для английского, русского и украинского загружаются по вашему запросу; их адреса названы на странице приватности.</p></article>
   </section>
 
   <section id="get">
@@ -119,7 +127,7 @@
       <p>Открывайте папки с изображениями, анимацией, видео и аудио прямо в браузере. Запускайте слайд-шоу с удержанием экрана там, где поддерживается Wake Lock.</p><p>В Chrome и Edge на компьютере выберите до десяти папок назначения и сортируйте файлы клавишами <code>1</code>-<code>9</code> и <code>0</code>.</p>
     </details>
     <details class="sec" open><summary><span class="secnum">02</span><span>Учётная запись обмена и Media Exchange Server</span></summary>
-      <p>Браузер работает по общему протоколу <code>DEVICE-EXCHANGE</code>. Закрытый ключ устройства никогда не покидает браузер, а сервер не может прочитать зашифрованное содержимое. Подключение учётной записи обмена - не то же самое, что локальная раздача папок по SFTP в программе для Windows: учётная запись живет на Media Exchange Server, который держит его владелец, у браузера нет своего SFTP, и для работы этого веб-приложения не нужна никакая установка на Windows.</p><p>Подробнее на общем портале <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/">Обмен медиа между устройствами</a> и странице <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/exchange-server.html"><img class="inline-mark" src="../assets/exchange-mark-small.svg" width="20" height="20" alt="Media Exchange Server">Media Exchange Server</a>.</p>
+      <p>Браузер работает по общему протоколу <code>DEVICE-EXCHANGE</code>. Закрытый ключ устройства никогда не покидает браузер, а сервер не может прочитать зашифрованное содержимое. Подключение учётной записи обмена - не то же самое, что локальная раздача папок по SFTP в программе для Windows: учётная запись живет на Media Exchange Server, который держит его владелец, у браузера нет своего SFTP, и для работы этого веб-приложения не нужна никакая установка на Windows.</p><p>Подробнее на общем портале <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/">Обмен медиа между устройствами</a> и странице <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/exchange-server.html"><img class="inline-mark" src="../assets/exchange-mark-small.svg" width="20" height="20" alt="">Media Exchange Server</a>.</p>
     </details>
     <details class="sec"><summary><span class="secnum">03</span><span>Поддерживаемые браузеры</span></summary>
       <div class="table-wrap">
@@ -158,8 +166,12 @@
       <a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Конвертер электронных книг для Windows</span></a>
       <a href="https://serzhyale.github.io/FileDO/"><b>FileDO</b><span>Консольная утилита для дисков Windows</span></a>
       <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Плеер потоков для Windows</span></a>
+      <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Плеер потоков для Android и Wear OS</span></a>
       <a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Лаунчер в трее Windows</span></a>
       <a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>Методология разработки с ИИ</span></a>
+      <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Информация об устройстве для Android и Wear OS</span></a>
+      <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Туристический набор для Android и Wear OS</span></a>
+      <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Заполнение хранилища для Android и Wear OS</span></a>
       <a href="https://sza.od.ua"><b>SZA (hub)</b><span>Портфолио</span></a>
     </div>
   </section>
@@ -181,9 +193,15 @@
     a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
   });
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0442\u0451\u043c\u043d\u0443\u044e \u0442\u0435\u043c\u0443":"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0441\u0432\u0435\u0442\u043b\u0443\u044e \u0442\u0435\u043c\u0443";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{localStorage.setItem('sza-theme',n)}catch(e){}
   });
   var tt=document.getElementById('toTop');

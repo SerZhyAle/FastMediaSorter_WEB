@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web diagnostics test (FMSWEB-0097)</title>
+  <link rel="stylesheet" href="../web/styles/palette.css">
+  <link rel="stylesheet" href="../web/styles/shell.css">
+  <link rel="stylesheet" href="../web/styles/settings.css">
+  <style>
+    #page { inline-size: 1024px; block-size: 640px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web diagnostics test</h1>
+  <p>
+    Checks F146 (inspect-first log review/send), F148 (searchable masked system info),
+    F149 (local IndexedDB usage stats &amp; export), and F164 (off-by-default Send feedback) in a real page frame.
+  </p>
+  <iframe id="page" title="Page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./diagnostics.js"></script>
+</body>
+</html>

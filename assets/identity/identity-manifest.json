@@ -1,0 +1,266 @@
+{
+  "schemaVersion": 1,
+  "product": "FastMediaSorter for Web",
+  "family": "fastmediasorter",
+  "family.sha256": "56b21ae5e88f672afa38301ce8d3bc026b8d13ec256f702202976ad51e8a6958",
+  "master": {
+    "svg": "assets/identity/master/mark.svg",
+    "small": "assets/identity/master/mark-small.svg",
+    "mono": "assets/identity/master/mark-mono.svg",
+    "reduced": [
+      {
+        "name": "hinted-16",
+        "path": "assets/identity/master/mark-small-16.svg",
+        "minPx": 16,
+        "maxPx": 16
+      },
+      {
+        "name": "hinted-20",
+        "path": "assets/identity/master/mark-small-20.svg",
+        "minPx": 20,
+        "maxPx": 20
+      },
+      {
+        "name": "hinted-24",
+        "path": "assets/identity/master/mark-small-24.svg",
+        "minPx": 24,
+        "maxPx": 24
+      },
+      {
+        "name": "hinted-32",
+        "path": "assets/identity/master/mark-small-32.svg",
+        "minPx": 32,
+        "maxPx": 32
+      }
+    ],
+    "background": "#EFF6FF",
+    "sha256": "0e66a5b220130172a2fce42bb85673cbc5c50f0ffd617182f24897d71c5164bf"
+  },
+  "generator": "py -3 tools/build-identity.py",
+  "renditions": [
+    {
+      "surface": "github.social-preview",
+      "path": "docs/assets/social-preview.png",
+      "format": "png",
+      "width": 1280,
+      "height": 640,
+      "sha256": "f4fa48d203d8ecd1cd7065a6e10e27dd22a32e2c4917d227104afb703225933e"
+    },
+    {
+      "surface": "help.head",
+      "path": "assets/identity/debug/help-head.svg",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "sha256": "f5a4821f01aff7916692584a897eb72bccf69a0aa8aac91bdcf78b551328e5e4"
+    },
+    {
+      "surface": "help.head",
+      "path": "web/assets/identity/help-head.svg",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "sha256": "e68f63340ca647c3cf43f9f5fc75b480f8139eb0ed0258aa50a073c077edbd4d"
+    },
+    {
+      "surface": "hub.card",
+      "path": "docs/assets/hub-card.svg",
+      "format": "svg",
+      "width": 96,
+      "height": 96,
+      "sha256": "240389465dcbed532a0e38018f7ffc947d167a8dfda0ad30eb37eb1aa97d2b8a"
+    },
+    {
+      "surface": "readme.head",
+      "path": "docs/assets/readme-head.svg",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "sha256": "e68f63340ca647c3cf43f9f5fc75b480f8139eb0ed0258aa50a073c077edbd4d"
+    },
+    {
+      "surface": "site.identity",
+      "path": "docs/assets/icon.svg",
+      "format": "svg",
+      "width": 128,
+      "height": 128,
+      "sha256": "54ff1a4d615481e790765106db215a1e9b7b41c237cb550dd064f11066b84af4"
+    },
+    {
+      "surface": "web.apple-touch",
+      "path": "assets/identity/debug/apple-touch-icon.png",
+      "format": "png",
+      "width": 180,
+      "height": 180,
+      "sha256": "680a1aa472bae9e557d0d695773a544da84f146b6e3b42f0238319a402df2e12"
+    },
+    {
+      "surface": "web.apple-touch",
+      "path": "docs/assets/apple-touch-icon.png",
+      "format": "png",
+      "width": 180,
+      "height": 180,
+      "sha256": "698c930bd48a37deb00658cfe6dccfc9139ac55e105a12bace0798ae12eee928"
+    },
+    {
+      "surface": "web.apple-touch",
+      "path": "web/assets/identity/apple-touch-icon.png",
+      "format": "png",
+      "width": 180,
+      "height": 180,
+      "sha256": "698c930bd48a37deb00658cfe6dccfc9139ac55e105a12bace0798ae12eee928"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "assets/identity/debug/favicon-dark.ico",
+      "format": "ico",
+      "width": 48,
+      "height": 48,
+      "sha256": "deb4d3c34e2f85d2b51a9bf41a88df28feb27427e9982b4fcd7a09df18e54be3"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "assets/identity/debug/favicon.ico",
+      "format": "ico",
+      "width": 48,
+      "height": 48,
+      "sha256": "76e9c40b9eae73d9c35895381450667e10e23ce723dcc2c761be437c75a03ba3"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "docs/assets/favicon-dark.ico",
+      "format": "ico",
+      "width": 48,
+      "height": 48,
+      "sha256": "d41d3bb23cf8f33f9177df363b43b601dad8b7fac4ed0ad8329ce50837f0d9c7"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "docs/assets/favicon.ico",
+      "format": "ico",
+      "width": 48,
+      "height": 48,
+      "sha256": "062710c40e6ec72134534ffd8f2ef29cdcf601939c3a789b2560c6b446d2d6dc"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "web/assets/identity/favicon-dark.ico",
+      "format": "ico",
+      "width": 48,
+      "height": 48,
+      "sha256": "d41d3bb23cf8f33f9177df363b43b601dad8b7fac4ed0ad8329ce50837f0d9c7"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "web/assets/identity/favicon.ico",
+      "format": "ico",
+      "width": 48,
+      "height": 48,
+      "sha256": "062710c40e6ec72134534ffd8f2ef29cdcf601939c3a789b2560c6b446d2d6dc"
+    },
+    {
+      "surface": "web.favicon-svg",
+      "path": "assets/identity/debug/favicon.svg",
+      "format": "svg",
+      "width": 16,
+      "height": 16,
+      "sha256": "317c1246369ecd271f30bd81283a7daa385cbdbbe4bdf9ec39b8eab5f291fb03"
+    },
+    {
+      "surface": "web.favicon-svg",
+      "path": "docs/assets/favicon.svg",
+      "format": "svg",
+      "width": 16,
+      "height": 16,
+      "sha256": "317c1246369ecd271f30bd81283a7daa385cbdbbe4bdf9ec39b8eab5f291fb03"
+    },
+    {
+      "surface": "web.favicon-svg",
+      "path": "web/assets/identity/favicon.svg",
+      "format": "svg",
+      "width": 16,
+      "height": 16,
+      "sha256": "317c1246369ecd271f30bd81283a7daa385cbdbbe4bdf9ec39b8eab5f291fb03"
+    },
+    {
+      "surface": "web.manifest-192",
+      "path": "assets/identity/debug/icon-192.png",
+      "format": "png",
+      "width": 192,
+      "height": 192,
+      "sha256": "627af32c45a0e6b094c16ef9f5b75b84aacf59853ca9278178610658798cec69"
+    },
+    {
+      "surface": "web.manifest-192",
+      "path": "web/assets/identity/icon-192.png",
+      "format": "png",
+      "width": 192,
+      "height": 192,
+      "sha256": "3b90133f4443023836a38ea879c5c502d0393eafd456091dc4eae667806bbb67"
+    },
+    {
+      "surface": "web.manifest-512",
+      "path": "assets/identity/debug/icon-512.png",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "sha256": "6c39b00d2f8f3cf811759c8f0668123c536dba677e9e3912aa8d23c6a538f653"
+    },
+    {
+      "surface": "web.manifest-512",
+      "path": "web/assets/identity/icon-512.png",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "sha256": "274030a0cc7a3b1174a9db016f231bf803948dd6b13fa1ebfcfdfa17c9f82e74"
+    },
+    {
+      "surface": "web.maskable-512",
+      "path": "assets/identity/debug/icon-maskable-512.png",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "sha256": "a4d2e16ca16ef17caca33b8cc15008d040e1bd9529311433f386c9676bf5743b"
+    },
+    {
+      "surface": "web.maskable-512",
+      "path": "web/assets/identity/icon-maskable-512.png",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "sha256": "4091592cd65f13d52c1b4eb6985196821e0c42d2d5dff01a7ace47ec8e5ee2aa"
+    },
+    {
+      "surface": "web.og-image",
+      "path": "docs/assets/og-image.png",
+      "format": "png",
+      "width": 1200,
+      "height": 630,
+      "sha256": "89b9a1842a335c3baa04f9f579d218a372bcb713bbc40fd14ac4caf07d2b3d5e"
+    },
+    {
+      "surface": "web.pinned-tab",
+      "path": "assets/identity/debug/pinned-tab.svg",
+      "format": "svg",
+      "width": 16,
+      "height": 16,
+      "sha256": "0a5ab527b6199616adf2df19459f6b7c8933182f2cf73a0846f974422a33fce3"
+    },
+    {
+      "surface": "web.pinned-tab",
+      "path": "docs/assets/pinned-tab.svg",
+      "format": "svg",
+      "width": 16,
+      "height": 16,
+      "sha256": "0a5ab527b6199616adf2df19459f6b7c8933182f2cf73a0846f974422a33fce3"
+    },
+    {
+      "surface": "web.pinned-tab",
+      "path": "web/assets/identity/pinned-tab.svg",
+      "format": "svg",
+      "width": 16,
+      "height": 16,
+      "sha256": "0a5ab527b6199616adf2df19459f6b7c8933182f2cf73a0846f974422a33fce3"
+    }
+  ]
+}

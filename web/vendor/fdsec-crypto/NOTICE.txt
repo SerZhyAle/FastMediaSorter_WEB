@@ -1,0 +1,14 @@
+Vendored cryptography modules for FDSEC-FORMAT 1.6 (suite 1):
+
+1. hash-wasm 4.12.0 (argon2.umd.min.js, blake2b.umd.min.js)
+   Upstream: https://github.com/Daninet/hash-wasm
+   License: MIT (Copyright (c) Dani Biro)
+   Local modification in argon2.umd.min.js: allow a zero-byte Uint8Array password
+   in validateOptions (RFC 9106 / FDSEC-FORMAT section 6 empty-credential slow branch)
+   instead of throwing "Password must be specified". The compiled WebAssembly kernel
+   itself is unchanged.
+
+2. @noble/ciphers 2.0.1 (_arx.js, _poly1305.js, chacha.js, utils.js)
+   Upstream: https://github.com/paulmillr/noble-ciphers
+   License: MIT (Copyright (c) Paul Miller)
+   Files copied unchanged from the published npm package.

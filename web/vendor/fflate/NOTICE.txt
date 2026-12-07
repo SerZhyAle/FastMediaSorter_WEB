@@ -1,0 +1,5 @@
+fflate 0.8.3 (browser.js)
+Source: https://github.com/101arrowz/fflate (npm package fflate@0.8.3)
+License: MIT License (see LICENSE in this directory)
+
+Used locally in the browser for bounded EPUB ZIP reading.

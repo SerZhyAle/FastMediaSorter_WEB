@@ -1,0 +1,20 @@
+Site fonts of FastMediaSorter for Web (PAGE-STYLE 3.13 font pair), served from this site so that
+pages make no third-party request. Vendored 2026-11-19 (S0072), unchanged, as served by Google Fonts.
+
+Both families are licensed under the SIL Open Font License, Version 1.1; the licence texts are
+OFL-Manrope.txt and OFL-GolosText.txt in this folder.
+
+File                        Family / subset           Source
+manrope-latin.woff2         Manrope v23, latin        https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2
+manrope-cyrillic.woff2      Manrope v23, cyrillic     https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggOxSuXd.woff2
+golos-text-latin.woff2      Golos Text v7, latin      https://fonts.gstatic.com/s/golostext/v7/q5uCsoe9Lv5t7Meb31EcExN8hA.woff2
+golos-text-cyrillic.woff2   Golos Text v7, cyrillic   https://fonts.gstatic.com/s/golostext/v7/q5uCsoe9Lv5t7Meb31EcExd8hLxR.woff2
+
+SHA-256
+8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e  manrope-latin.woff2
+447c49583b1b735cc6f566151db1d24354cec41076c55dd98455cfbde9e806c1  manrope-cyrillic.woff2
+9a69d0aa4734c4022224c002a3d944a702e0204972a49d892789f5668b922c2a  golos-text-latin.woff2
+17d048ca05cb1218af3c0d6dcdf882989e6d1cc5dcb598ea50eaf54850ff7229  golos-text-cyrillic.woff2
+
+Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+Copyright 2019 The Golos Text Project Authors (https://github.com/googlefonts/golos-text)

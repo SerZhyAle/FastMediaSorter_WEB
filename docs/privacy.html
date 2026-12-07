@@ -31,8 +31,11 @@
   "isPartOf": "https://serzhyale.github.io/FastMediaSorter_WEB/"
 }
 </script>
-<link rel="icon" href="assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="assets/pinned-tab.svg" color="#0E66CC">
 <script>
 (function(){
   var q=new URLSearchParams(location.search),h=document.documentElement;
@@ -43,6 +46,7 @@
   h.setAttribute('data-ui-profile',pr);
 })();
 </script>
+<link rel="stylesheet" href="styles/fonts.css">
 <link rel="stylesheet" href="styles/sza-kit.css">
 <style>
   body{padding-bottom:4rem}
@@ -57,6 +61,8 @@
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--text-2);font-family:var(--font-heading)}
   .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
   .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
   .footer-meta a{color:inherit}
 </style>
@@ -69,7 +75,7 @@
   <div class="seg" role="group" aria-label="Language">
     <a href="ru/privacy.html" data-set-lang="ru" aria-pressed="false">RU</a><a href="privacy.html" data-set-lang="en" aria-pressed="true">EN</a><a href="uk/privacy.html" data-set-lang="ua" aria-pressed="false">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch theme"><span class="gi gi-theme" aria-hidden="true"></span><span>Theme</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
   
 </header>
 <main class="wrap">
@@ -80,11 +86,13 @@
   <section>
     <h2>Browser permissions</h2>
     <ul>
-      <li><strong>Read local folder</strong> (<code>showDirectoryPicker</code> read mode): requested only when you choose a folder to browse.</li>
+      <li><strong>Read local folder</strong> (<code>showDirectoryPicker</code> read mode): requested when you choose a folder to browse or play music, or restore access to a saved music folder. A supported browser stores the music folder handle in IndexedDB on this device.</li>
       <li><strong>Move to destination folders</strong> (<code>showDirectoryPicker</code> readwrite mode): requested on Chrome and Edge desktop only when you bind destination folders for sorting.</li>
       <li><strong>Clipboard</strong> (<code>navigator.clipboard.writeText</code>): used only when you press a copy button.</li>
       <li><strong>Screen Wake Lock</strong> (<code>navigator.wakeLock</code>): requested only while a slideshow is running.</li>
       <li><strong>Local storage</strong> (<code>localStorage</code>): stores your interface language, theme, preferences and destination folder list on this device.</li>
+      <li><strong>Secure containers and source PINs</strong> (IndexedDB and memory): suite-1 <code>.fd-sec</code> viewing, packing and unpacking run locally inside the browser; an optional tab-only viewing password lives only in tab memory and clears on refusal, idle timeout, reload or navigation. Optional saved-source PINs store salted PBKDF2-SHA-256 verifiers in local IndexedDB (<code>fms-web-source-pins</code>) and are excluded from logs, diagnostic reports and settings backups.</li>
+      <li><strong>Language packs</strong> (IndexedDB): the recognition and translation packs you download or import stay in local IndexedDB (<code>fms-web-ocr-packs</code>) until you remove them. Removing a pack keeps your files, results and language choices.</li>
     </ul>
   </section>
   <section>
@@ -92,6 +100,8 @@
     <ul>
       <li>The product site and local media mode make no third-party network requests.</li>
       <li>When you connect an exchange account, the browser communicates over HTTPS/WSS exclusively with the Media Exchange Server address you entered or opened from an invitation.</li>
+      <li>In the Internet streams screen, an explicit catalog update downloads the STREAM-BANK archive from <code>raw.githubusercontent.com</code>, and user-initiated playback, live ICY metadata, playlist URL import and MP4 saving contact only the selected stream or playlist host and its required resources under browser CORS and TLS rules.</li>
+      <li>On the OCR and translation screen, a language pack download you start fetches pinned model files from <code>raw.githubusercontent.com</code> (recognition, Tesseract <code>tessdata_fast</code> 4.1.0) or <code>firefox-settings-attachments.cdn.mozilla.net</code> (Mozilla translation models), or from a folder on the same site that you name, without cookies or a referrer, and checks each file against its SHA-256 digest before use. The host learns your connection address and the pack requested; pictures and recognized or translated text are processed on this device and never sent.</li>
       <li>Your device private key stays inside the browser and is never sent to the server, logged or exported.</li>
     </ul>
   </section>
@@ -122,9 +132,15 @@
     a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
   });
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"Switch to dark theme":"Switch to light theme";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{localStorage.setItem('sza-theme',n)}catch(e){}
   });
   var tt=document.getElementById('toTop');

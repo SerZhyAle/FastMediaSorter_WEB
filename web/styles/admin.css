@@ -8,6 +8,34 @@
 .admin-destination, .admin-status { margin: 0; }
 .admin-caption { color: var(--text-muted); }
 .admin-session-text p { margin: 0; }
+.admin-status-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: calc(4px * var(--ui-scale)) var(--group-gap);
+  margin: 0;
+  padding: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+.admin-status-grid dt { color: var(--text-muted); }
+.admin-status-grid dd { margin: 0; overflow-wrap: anywhere; }
+.admin-policy-note {
+  margin: 0;
+  border-inline-start: calc(4px * var(--ui-scale)) solid var(--warning);
+  padding-inline-start: var(--gap);
+}
+.admin-host-value { margin: 0; }
+.admin-statement {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+.admin-statement p { margin: 0; }
 .admin-notice:empty { display: none; }
 .admin-notice p { margin: 0; }
 .admin-message {

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web sealed settings standard gate (FMSWEB-0096)</title>
+  <style>
+    #page { inline-size: 1024px; block-size: 640px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web sealed settings standard gate</h1>
+  <p>
+    Replays DEVICE-EXCHANGE 1.28 settings-standard-v2 conformance vectors through WebCrypto, then runs the
+    real exchange page in a same-origin frame with a fake exchange WebSocket server: Save as STANDARD,
+    Read STANDARD, selective group application, mandatory exclusions, gated disabled-with-reason state,
+    360/768/1280px reflow, and F1 context help. The verdict is the last line.
+  </p>
+  <iframe id="page" title="Page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./settings-standard.js"></script>
+</body>
+</html>

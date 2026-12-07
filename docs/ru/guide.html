@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <title>Руководство - FastMediaSorter for Web</title>
-<meta name="description" content="Как открывать папки, сортировать медиа клавишами с цифрами и подключаться к Media Exchange Server.">
+<meta name="description" content="Как открывать папки, сортировать медиа клавишами с цифрами, распознавать и переводить текст на изображениях и подключаться к Media Exchange Server.">
 <link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_WEB/ru/guide.html">
 <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_WEB/guide.html">
 <link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_WEB/ru/guide.html">
 <link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_WEB/uk/guide.html">
 <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_WEB/guide.html">
 <meta property="og:title" content="Руководство - FastMediaSorter for Web">
-<meta property="og:description" content="Как открывать папки, сортировать медиа клавишами с цифрами и подключаться к Media Exchange Server.">
+<meta property="og:description" content="Как открывать папки, сортировать медиа клавишами с цифрами, распознавать и переводить текст на изображениях и подключаться к Media Exchange Server.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_WEB/ru/guide.html">
 <meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_WEB/assets/og-image.png">
@@ -25,14 +25,17 @@
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Руководство - FastMediaSorter for Web",
-  "description": "Как открывать папки, сортировать медиа клавишами с цифрами и подключаться к Media Exchange Server.",
+  "description": "Как открывать папки, сортировать медиа клавишами с цифрами, распознавать и переводить текст на изображениях и подключаться к Media Exchange Server.",
   "url": "https://serzhyale.github.io/FastMediaSorter_WEB/ru/guide.html",
   "inLanguage": "ru",
   "isPartOf": "https://serzhyale.github.io/FastMediaSorter_WEB/ru/"
 }
 </script>
-<link rel="icon" href="../assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+<link rel="icon" href="../assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="../assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="../assets/pinned-tab.svg" color="#0E66CC">
 <script>
 (function(){
   var q=new URLSearchParams(location.search),h=document.documentElement;
@@ -43,6 +46,7 @@
   h.setAttribute('data-ui-profile',pr);
 })();
 </script>
+<link rel="stylesheet" href="../styles/fonts.css">
 <link rel="stylesheet" href="../styles/sza-kit.css">
 <style>
   body{padding-bottom:4rem}
@@ -57,6 +61,8 @@
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--text-2);font-family:var(--font-heading)}
   .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
   .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
   .footer-meta a{color:inherit}
 </style>
@@ -69,19 +75,20 @@
   <div class="seg" role="group" aria-label="Язык">
     <a href="../ru/guide.html" data-set-lang="ru" aria-pressed="true">RU</a><a href="../guide.html" data-set-lang="en" aria-pressed="false">EN</a><a href="../uk/guide.html" data-set-lang="ua" aria-pressed="false">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="Переключить тему"><span class="gi gi-theme" aria-hidden="true"></span><span>Тема</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Включить светлую тему" title="Включить светлую тему"><span class="gi gi-theme" aria-hidden="true"></span></button>
   
 </header>
 <main class="wrap">
   <section class="hero">
     <h1>Краткое руководство</h1>
-    <p class="lead">Начните с локальных файлов или подключитесь к Media Exchange Server за три шага.</p>
+    <p class="lead">Начните с локальных файлов или подключитесь к Media Exchange Server, а затем распознавайте и переводите текст на своих изображениях.</p>
   </section>
   <section>
     <h2>1. Просмотр локальных медиа</h2>
     <ul>
       <li>Откройте экран локальных файлов и выберите папку на устройстве.</li>
       <li>Перелистывайте изображения, анимацию, аудио и видео стрелками или кнопками на экране.</li>
+      <li>Выберите отдельную папку с музыкой в управлении слайд-шоу. Музыка приостанавливается для видео и аудио; в некоторых браузерах папку нужно выбрать снова при следующем посещении.</li>
       <li>Нажмите <code>F1</code> или кнопку справки на любом экране для подсказки по текущему разделу.</li>
     </ul>
   </section>
@@ -97,8 +104,19 @@
     <h2>3. Подключение к учётной записи обмена</h2>
     <ul>
       <li>Откройте ссылку-приглашение или вставьте строку подключения: приглашение подставится автоматически, останется задать логин и пароль.</li>
-      <li>Просматривайте устройства и папки, принимайте трансляции и используйте общий буфер обмена.</li>
+      <li>Просматривайте устройства и папки, принимайте трансляции и используйте общий буфер - текст, картинку или один файл.</li>
+      <li>В настройках откройте «Внешнее управление», выберите устройство и доступную команду. Для команды изменения данных, питания или терминала проверьте данные и нажмите «Отправить» или «Отмена».</li>
       <li>Учётная запись обмена живет на Media Exchange Server, который держит его владелец. Это не то же самое, что локальная раздача папок по SFTP в программе для Windows, и у браузера нет своего SFTP - никакая установка на Windows не нужна.</li>
+      <li>Если подключиться не удалось, страница говорит, что произошло и что попробовать; «Следующий шаг» показывает, что попробовать дальше, а в подробностях - код, который можно назвать, когда просите помощи.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>4. Распознавание и перевод текста</h2>
+    <ul>
+      <li>Откройте «Распознавание и перевод» на начальном экране или «Языковые пакеты» в настройках и загрузите нужные пакеты. Перед загрузкой у каждого пакета указаны источник, размер и лицензия.</li>
+      <li>В просмотре изображений нажмите <code>T</code> или «Перевести»: текст распознаётся на вашем устройстве, а перевод ложится поверх изображения в его собственных цветах. Повторное <code>T</code> скрывает и показывает перевод, а <code>Shift+T</code> переводит каждое открытое изображение.</li>
+      <li>Чтобы превратить фото или снимок экрана в текст, выберите изображение на экране распознавания или нажмите «Распознать и перевести» на экране захвата, настройте обрезку и примените её; затем переведите результат и сохраните его в <code>.txt</code>.</li>
+      <li>Если язык текста определить не удалось, выберите его в поле «Язык распознавания» и повторите.</li>
     </ul>
   </section>
 </main>
@@ -122,9 +140,15 @@
     a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
   });
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0442\u0451\u043c\u043d\u0443\u044e \u0442\u0435\u043c\u0443":"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0441\u0432\u0435\u0442\u043b\u0443\u044e \u0442\u0435\u043c\u0443";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{localStorage.setItem('sza-theme',n)}catch(e){}
   });
   var tt=document.getElementById('toTop');

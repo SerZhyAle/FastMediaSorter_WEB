@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastMediaSorter for Web document readers and decode cache smoke</title>
+  <style>
+    #stage { display: grid; gap: 8px; margin-block: 12px; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Document readers and decode cache test</h1>
+  <p>
+    Checks decode cache budget and eviction, JPEG XL fallback, vendored PDF.js rendering and export,
+    vendored fflate EPUB reading and chapter rasterization, text/syntax/binary handling, sandboxed HTML
+    isolation, read aloud local-voice filtering, F110 overlay attachment, and EN/RU/UK parity.
+  </p>
+  <div id="stage"></div>
+  <pre id="results" aria-live="polite">running..</pre>
+  <script type="module" src="./document-readers.js"></script>
+</body>
+</html>

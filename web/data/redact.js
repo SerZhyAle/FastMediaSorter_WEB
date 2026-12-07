@@ -9,7 +9,7 @@ const MARK = '[REDACTED]';
 
 // Names whose value is secret. A composite name (`deviceToken`, `x-amz-signature`) matches through its
 // last word; bare `pass`, `pin` and `auth` match only as the whole name, so `passage` and `pinned` stay.
-const SECRET_NAME = String.raw`(?:[A-Za-z0-9_.-]*(?:password|passwd|pwd|passphrase|token|secret|apikey|api[_-]?key|credential|signature|authorization|fingerprint|pairing[_-]?code|hdnts|hdnea|wmsauthsign|key-pair-id|policy|login|server[_-]?address|exchange[_-]?server)|(?:access[_-]?)?pin|pass|auth)`;
+const SECRET_NAME = String.raw`(?:[A-Za-z0-9_.-]*(?:password|passwd|pwd|passphrase|token|secret|apikey|api[_-]?key|credential|signature|authorization|fingerprint|pairing[_-]?code|code[_-]?verifier|upload[_-]?url|auth(?:orization)?[_-]?code|hdnts|hdnea|wmsauthsign|key-pair-id|policy|login|server[_-]?address|exchange[_-]?server)|(?:access[_-]?)?pin|pass|auth)`;
 
 // name = value, name: value, "name":"value": the name keeps its place, the value is replaced and keeps its quotes.
 const NAME_VALUE = new RegExp(
@@ -22,6 +22,7 @@ const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END
 // Userinfo whose password holds `/`, `?` or `#` cannot be split safely, so everything between the scheme
 // and the last `@` of the token goes.
 const URL_USERINFO = /\b([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s"'<>]*@/g;
+const OAUTH_CODE_PARAM = /([?&]code=)[^&\s"'<>]+/gi;
 
 // Xtream-style panels carry the account in the path: /live/<user>/<pass>/<id>.
 const PATH_CREDENTIALS = /\/(live|movie|series)\/[^/\s"'<>]+\/[^/\s"'<>]+\/(?=[^/\s"'<>]*\d)/gi;
@@ -38,6 +39,7 @@ export function redactText(text) {
   let result = String(text ?? '');
   result = result.replace(PRIVATE_KEY_BLOCK, MARK);
   result = result.replace(URL_USERINFO, '$1');
+  result = result.replace(OAUTH_CODE_PARAM, `$1${MARK}`);
   result = result.replace(PATH_CREDENTIALS, (match, kind) => `/${kind}/${MARK}/${MARK}/`);
   result = result.replace(NAME_VALUE, (match, lead, open, name, close, separator, value) => {
     if (value === MARK) return match;

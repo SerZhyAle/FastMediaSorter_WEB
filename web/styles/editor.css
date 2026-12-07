@@ -1,0 +1,307 @@
+/* Image editor, text/Markdown editor, animation converter and Notes surface.
+   Colours come from palette.css tokens; responsive layout adapts across 360, 768 and 1280 CSS px. */
+
+.editor-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--group-gap);
+}
+
+.editor-modal {
+  inline-size: min(100%, 64rem);
+  max-block-size: calc(100vh - 2 * var(--group-gap));
+  overflow: auto;
+  background: var(--surface-window);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--group-gap);
+  display: grid;
+  gap: var(--group-gap);
+}
+
+.editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.editor-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.editor-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--group-gap);
+  align-items: start;
+}
+
+.editor-stage-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 16rem;
+  max-block-size: 62vh;
+  overflow: auto;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+
+.editor-canvas-holder {
+  position: relative;
+  display: inline-block;
+  max-inline-size: 100%;
+  touch-action: none;
+}
+
+.editor-canvas {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 56vh;
+  height: auto;
+  border: 1px solid var(--border);
+  /* fixed-colour: transparent canvas checkerboard neutral surface */
+  background: #ffffff;
+}
+
+.editor-crop-overlay {
+  position: absolute;
+  border: 2px dashed var(--accent);
+  /* fixed-colour: translucent crop mask over edited canvas */
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: move;
+}
+
+.editor-crop-handle {
+  position: absolute;
+  inline-size: 14px;
+  block-size: 14px;
+  background: var(--accent);
+  border: 1px solid var(--accent-ink);
+  border-radius: 2px;
+  padding: 0;
+}
+.editor-crop-handle[data-handle='nw'] { top: -7px; left: -7px; cursor: nwse-resize; }
+.editor-crop-handle[data-handle='n'] { top: -7px; left: calc(50% - 7px); cursor: ns-resize; }
+.editor-crop-handle[data-handle='ne'] { top: -7px; right: -7px; cursor: nesw-resize; }
+.editor-crop-handle[data-handle='e'] { top: calc(50% - 7px); right: -7px; cursor: ew-resize; }
+.editor-crop-handle[data-handle='se'] { bottom: -7px; right: -7px; cursor: nwse-resize; }
+.editor-crop-handle[data-handle='s'] { bottom: -7px; left: calc(50% - 7px); cursor: ns-resize; }
+.editor-crop-handle[data-handle='sw'] { bottom: -7px; left: -7px; cursor: nesw-resize; }
+.editor-crop-handle[data-handle='w'] { top: calc(50% - 7px); left: -7px; cursor: ew-resize; }
+
+.editor-sidebar {
+  display: grid;
+  gap: var(--group-gap);
+}
+
+.editor-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  background: var(--surface-raised);
+  display: grid;
+  gap: var(--gap);
+}
+
+.editor-section-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.editor-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.editor-swatch {
+  inline-size: var(--target);
+  block-size: var(--target);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  padding: 0;
+}
+.editor-swatch[aria-pressed='true'] {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.editor-slider-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) 3rem;
+  gap: var(--gap);
+  align-items: center;
+}
+
+.editor-note-banner {
+  margin: 0;
+  padding: var(--gap) var(--padding-inline);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+/* Text & Markdown editor */
+.text-editor {
+  display: grid;
+  gap: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  padding: var(--group-gap);
+}
+
+.text-editor-toolbar,
+.text-editor-findbar,
+.text-editor-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+}
+
+.text-editor-area {
+  inline-size: 100%;
+  min-block-size: 16rem;
+  padding: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-window);
+  color: var(--text-primary);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.text-editor-preview {
+  min-block-size: 16rem;
+  padding: var(--group-gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-window);
+  overflow: auto;
+}
+
+.text-editor-preview pre {
+  padding: var(--gap);
+  background: var(--surface-sunken);
+  border-radius: var(--radius);
+  overflow: auto;
+}
+
+/* Notes surface (#/notes) */
+.notes-surface {
+  display: grid;
+  gap: var(--group-gap);
+}
+
+.notes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: flex-end;
+}
+
+.notes-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+  padding: var(--gap) var(--padding-inline);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.notes-layout {
+  display: grid;
+  grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+  gap: var(--group-gap);
+  align-items: start;
+}
+
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+}
+
+.notes-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  padding: var(--gap) var(--padding-inline);
+  display: grid;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.notes-card.is-active,
+.notes-card.is-selected {
+  background: var(--surface-selected);
+  border-color: var(--accent);
+}
+
+.notes-card-header {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+
+.notes-card-caption {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.notes-card-excerpt {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-card-meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 960px) {
+  .editor-workspace,
+  .notes-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .editor-modal-backdrop {
+    padding: var(--gap);
+  }
+  .editor-slider-row {
+    grid-template-columns: 1fr;
+  }
+}

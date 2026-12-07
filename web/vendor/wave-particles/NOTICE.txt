@@ -1,0 +1,5 @@
+WAVE-PARTICLES 0.16 Rung 2 Reference Implementation
+Source: Shared contracts catalog (animated-backdrop/reference/wave-particles.js)
+Contract: WAVE-PARTICLES 0.16 (FMSWEB-0092)
+SHA-256: DD90A5B307152BF5A5B326CE0274922329BDB9EEFDC98C66DCCDCCC02CAB1444
+Kept byte-for-byte identical to the catalog reference implementation.

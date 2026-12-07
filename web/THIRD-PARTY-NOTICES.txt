@@ -1,0 +1,39 @@
+Third-party notices for FastMediaSorter for Web
+
+This page ships third-party code as vendored files. Each entry names what is shipped, its
+licence and where its sources live.
+
+1. sftp.wasm and wasm_exec.js (web/vendor/sftp-wasm/)
+   A WebAssembly build of an SSH and SFTP client written for this product, linking:
+   - The Go Programming Language, https://go.dev - BSD 3-Clause
+     (https://go.dev/LICENSE). wasm_exec.js is Go's browser runtime shim, copied
+     unchanged from Go 1.26.1.
+   - golang.org/x/crypto (SSH implementation), v0.59.0 - BSD 3-Clause
+     (https://go.dev/LICENSE).
+   - github.com/pkg/sftp, v1.13.12 - BSD 2-Clause
+     (https://github.com/pkg/sftp/blob/master/LICENSE).
+   - github.com/kr/fs (indirect, via pkg/sftp), v0.1.0 - BSD 2-Clause
+     (https://github.com/kr/fs/blob/master/LICENSE).
+   The glue sources and the build command are in this repository under tools/sftp-wasm/.
+
+2. The icon set and exchange mark (web/vendor/icon-set/, web/vendor/exchange-mark/)
+   Their ICONOGRAPHY and EXCHANGE-MARK contracts name the sources.
+
+3. The application icon (web/assets/identity/)
+   Generated from the original FastMediaSorter family artwork under PRODUCT-IDENTITY.
+   The source artwork and design record are in assets/identity/family/fastmediasorter/.
+
+4. Vendored cryptography modules for .fd-sec containers (web/vendor/fdsec-crypto/)
+   - hash-wasm 4.12.0 (argon2.umd.min.js, blake2b.umd.min.js) - MIT License,
+     https://github.com/Daninet/hash-wasm (argon2.umd.min.js includes a one-line
+     validation adjustment allowing zero-byte empty passwords per RFC 9106).
+   - @noble/ciphers 2.0.1 (_arx.js, _poly1305.js, chacha.js, utils.js) - MIT License,
+     https://github.com/paulmillr/noble-ciphers.
+
+5. Vendored document and image readers (web/vendor/pdfjs/, web/vendor/fflate/, web/vendor/jxl/)
+   - pdfjs-dist 6.5.438 (pdf.mjs, pdf.worker.mjs) - Apache License 2.0,
+     https://github.com/mozilla/pdf.js (display layer, scripting disabled).
+   - fflate 0.8.3 (browser.js) - MIT License,
+     https://github.com/101arrowz/fflate.
+   - jxl-rs-polyfill 0.2.0 (jxl_wasm.js, jxl_wasm_bg.wasm) - BSD 3-Clause License,
+     https://github.com/hjanuschka/jxl-rs-polyfill (wrapping https://github.com/libjxl/jxl-rs).

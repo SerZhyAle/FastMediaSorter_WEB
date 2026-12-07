@@ -31,8 +31,11 @@
   "isPartOf": "https://serzhyale.github.io/FastMediaSorter_WEB/uk/"
 }
 </script>
-<link rel="icon" href="../assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+<link rel="icon" href="../assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="../assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="../assets/pinned-tab.svg" color="#0E66CC">
 <script>
 (function(){
   var q=new URLSearchParams(location.search),h=document.documentElement;
@@ -43,6 +46,7 @@
   h.setAttribute('data-ui-profile',pr);
 })();
 </script>
+<link rel="stylesheet" href="../styles/fonts.css">
 <link rel="stylesheet" href="../styles/sza-kit.css">
 <style>
   body{padding-bottom:4rem}
@@ -57,6 +61,8 @@
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--text-2);font-family:var(--font-heading)}
   .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
   .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
   .footer-meta a{color:inherit}
 </style>
@@ -69,7 +75,7 @@
   <div class="seg" role="group" aria-label="Мова">
     <a href="../ru/support.html" data-set-lang="ru" aria-pressed="false">RU</a><a href="../support.html" data-set-lang="en" aria-pressed="false">EN</a><a href="../uk/support.html" data-set-lang="ua" aria-pressed="true">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="Перемкнути тему"><span class="gi gi-theme" aria-hidden="true"></span><span>Тема</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Увімкнути світлу тему" title="Увімкнути світлу тему"><span class="gi gi-theme" aria-hidden="true"></span></button>
   
 </header>
 <main class="wrap">
@@ -113,9 +119,15 @@
     a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
   });
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"\u0423\u0432\u0456\u043c\u043a\u043d\u0443\u0442\u0438 \u0442\u0435\u043c\u043d\u0443 \u0442\u0435\u043c\u0443":"\u0423\u0432\u0456\u043c\u043a\u043d\u0443\u0442\u0438 \u0441\u0432\u0456\u0442\u043b\u0443 \u0442\u0435\u043c\u0443";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{localStorage.setItem('sza-theme',n)}catch(e){}
   });
   var tt=document.getElementById('toTop');

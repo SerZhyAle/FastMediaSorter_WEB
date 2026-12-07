@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web sealing core (FMSWEB-0011)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web sealing core</h1>
+  <p>
+    Replays RFC 9180 appendix A.3.3 (HPKE Auth, DHKEM P-256) with the injected ephemeral key and every
+    device, box, failing and clipboard case of DEVICE-EXCHANGE vectors/e2e-v1.json (section 27, copied
+    byte for byte into tests/vectors/), then checks the device key store: non-extractable keys in
+    IndexedDB, values kept at rest, and no private key material in a log line, a result or an error.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./crypto.js"></script>
+</body>
+</html>

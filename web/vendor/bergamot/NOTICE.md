@@ -1,0 +1,3 @@
+# Bergamot Translator 0.4.9
+
+The worker scripts and WebAssembly module are unmodified files from the npm package `@browsermt/bergamot-translator` 0.4.9 (MPL-2.0). Corresponding source, including the build files and its submodule references, is available at [revision 8cc5d049](https://github.com/browsermt/bergamot-translator/tree/8cc5d0495479c9ec56eafafd6bcd7fb5b929ca98). The source is available under the terms of `LICENSE`. Downloaded Mozilla translation models are separate optional artifacts. Their metadata and pinned revisions are recorded in the language-pack catalog. See the [Mozilla model source and license](https://github.com/mozilla/firefox-translations-models).

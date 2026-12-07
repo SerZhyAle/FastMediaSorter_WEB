@@ -26,11 +26,13 @@
 .help-pin {
   position: fixed;
   box-sizing: border-box;
-  min-inline-size: calc(28px * var(--ui-scale));
-  min-block-size: calc(28px * var(--ui-scale));
+  /* A marker is outside UI-SIZING's components: the compact size never takes it below the
+     ICON-RENDER web floor (28 px fine pointer, 44 px touch; CONTEXT-HELP item J). */
+  min-inline-size: calc(28px * max(1, var(--ui-scale)));
+  min-block-size: calc(28px * max(1, var(--ui-scale)));
   padding-inline: calc(4px * var(--ui-scale));
   border: 2px solid var(--accent-ink);
-  border-radius: calc(14px * var(--ui-scale));
+  border-radius: calc(14px * max(1, var(--ui-scale)));
   background: var(--accent);
   color: var(--accent-ink);
   font: inherit;
@@ -40,9 +42,9 @@
 }
 
 [data-input-profile='touch'] .help-pin {
-  min-inline-size: calc(44px * var(--ui-scale));
-  min-block-size: calc(44px * var(--ui-scale));
-  border-radius: calc(22px * var(--ui-scale));
+  min-inline-size: calc(44px * max(1, var(--ui-scale)));
+  min-block-size: calc(44px * max(1, var(--ui-scale)));
+  border-radius: calc(22px * max(1, var(--ui-scale)));
 }
 
 /* The current marker is told apart by its outline and its underlined number, not by colour alone. */
@@ -65,8 +67,11 @@
   color: var(--text-primary);
 }
 
+.help-note-heading { display: flex; align-items: baseline; gap: var(--gap); font-size: 1rem; }
+.help-note-mark { flex: none; inline-size: auto; block-size: 1em; block-size: 1.5cap; }
 .help-note-name { margin: 0; font-size: 1rem; font-weight: 600; }
 .help-note-name:empty { display: none; }
+.help-note-name .glyph { inline-size: 1em; block-size: 1em; vertical-align: -0.125em; margin-inline-end: 0.35em; }
 .help-note-text { margin-block: calc(4px * var(--ui-scale)) 0; }
 .help-note-reason { margin-block: calc(4px * var(--ui-scale)) 0; color: var(--warning); }
 .help-note-hint { margin-block: var(--gap) 0; font-size: 0.875rem; color: var(--text-muted); }

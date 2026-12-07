@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <title>Quick-start guide - FastMediaSorter for Web</title>
-<meta name="description" content="How to open folders, sort media with number keys and connect to a Media Exchange Server.">
+<meta name="description" content="How to open folders, sort media with number keys, read and translate text in pictures and connect to a Media Exchange Server.">
 <link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_WEB/guide.html">
 <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_WEB/guide.html">
 <link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_WEB/ru/guide.html">
 <link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_WEB/uk/guide.html">
 <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_WEB/guide.html">
 <meta property="og:title" content="Quick-start guide - FastMediaSorter for Web">
-<meta property="og:description" content="How to open folders, sort media with number keys and connect to a Media Exchange Server.">
+<meta property="og:description" content="How to open folders, sort media with number keys, read and translate text in pictures and connect to a Media Exchange Server.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_WEB/guide.html">
 <meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_WEB/assets/og-image.png">
@@ -25,14 +25,17 @@
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Quick-start guide - FastMediaSorter for Web",
-  "description": "How to open folders, sort media with number keys and connect to a Media Exchange Server.",
+  "description": "How to open folders, sort media with number keys, read and translate text in pictures and connect to a Media Exchange Server.",
   "url": "https://serzhyale.github.io/FastMediaSorter_WEB/guide.html",
   "inLanguage": "en",
   "isPartOf": "https://serzhyale.github.io/FastMediaSorter_WEB/"
 }
 </script>
-<link rel="icon" href="assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="assets/pinned-tab.svg" color="#0E66CC">
 <script>
 (function(){
   var q=new URLSearchParams(location.search),h=document.documentElement;
@@ -43,6 +46,7 @@
   h.setAttribute('data-ui-profile',pr);
 })();
 </script>
+<link rel="stylesheet" href="styles/fonts.css">
 <link rel="stylesheet" href="styles/sza-kit.css">
 <style>
   body{padding-bottom:4rem}
@@ -57,6 +61,8 @@
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--text-2);font-family:var(--font-heading)}
   .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
   .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
   .footer-meta a{color:inherit}
 </style>
@@ -69,19 +75,20 @@
   <div class="seg" role="group" aria-label="Language">
     <a href="ru/guide.html" data-set-lang="ru" aria-pressed="false">RU</a><a href="guide.html" data-set-lang="en" aria-pressed="true">EN</a><a href="uk/guide.html" data-set-lang="ua" aria-pressed="false">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch theme"><span class="gi gi-theme" aria-hidden="true"></span><span>Theme</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
   
 </header>
 <main class="wrap">
   <section class="hero">
     <h1>Quick-start guide</h1>
-    <p class="lead">Start with local files or connect to your Media Exchange Server in three steps.</p>
+    <p class="lead">Start with local files or connect to your Media Exchange Server, then read and translate text in your pictures.</p>
   </section>
   <section>
     <h2>1. Browse local media</h2>
     <ul>
       <li>Open the Local screen and choose a folder on your device.</li>
       <li>Use arrow keys or on-screen controls to step through images, animated images, audio and video.</li>
+      <li>Choose a separate music folder in the slideshow controls. Music pauses for video and audio slides; some browsers require choosing the folder again on a later visit.</li>
       <li>Press <code>F1</code> or the Help button on any screen for context help.</li>
     </ul>
   </section>
@@ -97,8 +104,19 @@
     <h2>3. Connect to an exchange account</h2>
     <ul>
       <li>Open an invitation link or paste a connection string: the invitation fills in automatically so you only choose a login and password.</li>
-      <li>Manage devices, browse shared folders, receive account broadcasts and share clipboard text.</li>
+      <li>Manage devices, browse shared folders, receive account broadcasts and share the clipboard - text, a picture or one file.</li>
+      <li>In Settings → External control, choose a device and a command it offers. For a data-changing, power or terminal command, review the details and choose Send or Cancel.</li>
       <li>An exchange account lives on a Media Exchange Server that its owner runs. This is distinct from the Windows program's local SFTP folder sharing, and the browser has no SFTP of its own - no Windows installation is needed.</li>
+      <li>If a connection fails, the page says what happened and one thing to try; Next step shows the next thing to try, and Details holds the code to quote when you ask for help.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>4. Read and translate text</h2>
+    <ul>
+      <li>Open OCR and translation from the start screen, or Language packs in Settings, and download the packs you need. Each pack names its source, size and licence before you download it.</li>
+      <li>In the image viewer press <code>T</code> or Translate: the text is read on your device and the translation lies over the picture in its own colours. Press <code>T</code> again to hide or show it, and <code>Shift+T</code> to translate every picture you open.</li>
+      <li>To turn a photo or screenshot into text, choose a picture on the OCR screen or press Recognize / translate text on the Capture screen, adjust the crop and apply it; then translate the result and save it as <code>.txt</code>.</li>
+      <li>If the language of the text cannot be told, choose it in Recognition language and try again.</li>
     </ul>
   </section>
 </main>
@@ -122,9 +140,15 @@
     a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
   });
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"Switch to dark theme":"Switch to light theme";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{localStorage.setItem('sza-theme',n)}catch(e){}
   });
   var tt=document.getElementById('toTop');

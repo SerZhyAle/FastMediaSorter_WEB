@@ -1,0 +1,204 @@
+/* External control controller surface (REMOTE-CONTROL rule 18, WINDOW.md C1-C3). */
+
+.external-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--group-gap);
+  max-inline-size: 48rem;
+  margin-block-end: var(--group-gap);
+}
+
+.external-control-devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.external-control-device {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.external-control-device-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4px * var(--ui-scale));
+  inline-size: 100%;
+  min-block-size: var(--target);
+  padding: var(--gap) var(--padding-inline);
+  border: 0;
+  border-inline-start: calc(4px * var(--ui-scale)) solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.external-control-device-btn:hover {
+  background: var(--control-hover);
+}
+
+.external-control-device-btn[aria-pressed='true'] {
+  background: var(--surface-selected);
+  border-inline-start-color: var(--accent);
+}
+
+.external-control-device-btn[aria-pressed='true'] .external-control-device-name {
+  font-weight: 700;
+}
+
+.external-control-device-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.external-control-device-meta {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.external-control-device-detail {
+  padding: 0 var(--padding-inline) var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.external-control-verbs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.external-control-verb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  background: var(--surface-raised);
+}
+
+.external-control-verb-head {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.external-control-verb-title {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.external-control-verb-name {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.external-control-risk {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.external-control-args {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.external-control-field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  max-inline-size: 28rem;
+}
+
+.external-control-field label {
+  font-weight: 600;
+}
+
+.external-control-field input,
+.external-control-field select {
+  min-block-size: var(--target);
+  padding-inline: var(--gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--control);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.external-control-bool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap);
+  min-block-size: var(--target);
+  cursor: pointer;
+}
+
+.external-control-error {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--danger);
+}
+
+.external-control-answer {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+  border-inline-start: calc(4px * var(--ui-scale)) solid var(--accent);
+  padding-inline-start: var(--gap);
+}
+
+.external-control-data {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(4px * var(--ui-scale)) var(--gap);
+}
+
+.external-control-data dt {
+  font-weight: 600;
+}
+
+.external-control-data dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.external-control-history {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+
+.external-control-history-item {
+  overflow-wrap: anywhere;
+}
+
+.external-control-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.external-control-confirm h3,
+.external-control-confirm p {
+  margin: 0;
+}

@@ -2,13 +2,14 @@ import { createAdminStream, SessionEnded } from '../data/admin-stream.js';
 import { randomPassword } from '../data/random-password.js';
 import { signInRowId } from './admin-messages.js';
 
-// The state of the server administration surface (feature matrix rows 32-37) over one
+// The state of the server administration surface (feature matrix rows 32-38) over one
 // administration stream (DEVICE-EXCHANGE REMOTE-ADMIN). The view reads `state` and calls the
 // methods; every change is announced through onChange.
 //
-// Carried here: invitation.create/list/withdraw, shared_invitation.status/set, account.list/add/
-// limits/passwd/remove, device.list/revoke, grant.list. Never sent: grant.add and grant.remove
-// (uncarried by the contract) and every host setting.
+// Carried here: status, policy.status, policy.set, invitation.create/list/withdraw,
+// shared_invitation.status/set, account.list/add/limits/passwd/remove, device.list/revoke,
+// grant.list. Never sent: grant.add, grant.remove, host.settings, or any host OS/certificate
+// mutation (uncarried by the contract).
 //
 // One-time values - an invitation's code and connection string, a generated account password - live
 // in `state.oneTime` until the person dismisses them or the session ends, and in no list.
@@ -17,7 +18,7 @@ export const ownLimitKeys = Object.freeze(['devicesPerAccount', 'resourcesPerAcc
 const mebibyte = 1024 * 1024;
 
 function emptyData() {
-  return { accounts: [], invitations: [], shared: null, details: null };
+  return { serverStatus: null, policy: null, accounts: [], invitations: [], shared: null, details: null };
 }
 
 export function createAdminSession({ url, Socket, onChange = () => {}, makePassword = randomPassword }) {
@@ -37,7 +38,6 @@ export function createAdminSession({ url, Socket, onChange = () => {}, makePassw
   }
 
   function endSession(rowId) {
-    console.debug("S0014: administration session returned to sign-in")
     stream = null;
     Object.assign(state, { phase: 'signin', busy: false, expiresSeconds: null, oneTime: null, notice: null, ...emptyData() });
     state.message = rowId ? { kind: 'row', id: rowId } : null;
@@ -47,7 +47,6 @@ export function createAdminSession({ url, Socket, onChange = () => {}, makePassw
   // One request; a failed reply becomes the notice, a session end returns the page to sign-in.
   async function run(op, members) {
     try {
-      console.debug("S0014: administration request sent")
       const reply = await stream.request(op, members);
       if (!reply.ok) state.notice = { kind: 'reply', code: reply.code };
       return reply;
@@ -74,6 +73,12 @@ export function createAdminSession({ url, Socket, onChange = () => {}, makePassw
   }
 
   async function loadLists() {
+    const status = await run('status');
+    if (!status?.ok) return;
+    state.serverStatus = status.data ?? null;
+    const policy = await run('policy.status');
+    if (!policy?.ok) return;
+    state.policy = policy.data ?? null;
     const accounts = await run('account.list');
     if (!accounts?.ok) return;
     state.accounts = Array.isArray(accounts.data) ? accounts.data : [];
@@ -111,7 +116,6 @@ export function createAdminSession({ url, Socket, onChange = () => {}, makePassw
       } });
       stream = current;
       const outcome = await current.signIn(password);
-      console.debug("S0014: administration sign-in answered")
       if (stream !== current) return;
       if (outcome.kind === 'ok') {
         state.phase = 'ready';
@@ -241,6 +245,33 @@ export function createAdminSession({ url, Socket, onChange = () => {}, makePassw
           await loadDetails(login);
           await loadLists();
         }
+      });
+    },
+
+    // Updates server-wide account cap and/or default limits (REMOTE-ADMIN policy.set).
+    // Omitted/null members stay unchanged on the server; clipboardMaxBytes arrives in MiB.
+    setPolicy({ maxAccounts = null, limits = null } = {}) {
+      return act(async () => {
+        const members = {};
+        if (maxAccounts !== null && maxAccounts !== undefined) members.maxAccounts = maxAccounts;
+        if (limits && typeof limits === 'object') {
+          const own = {};
+          for (const key of ownLimitKeys) {
+            const value = limits[key];
+            if (value === null || value === undefined) continue;
+            own[key] = key === 'clipboardMaxBytes' ? value * mebibyte : value;
+          }
+          if (Object.keys(own).length > 0) members.limits = own;
+        }
+        if (Object.keys(members).length === 0) return;
+        const reply = await run('policy.set', members);
+        if (!reply?.ok) return;
+        if (reply.data) state.policy = reply.data;
+        state.notice = { kind: 'done', key: reply.data?.persisted === false ? 'adminPolicySavedTransient' : 'adminPolicySaved' };
+        const status = await run('status');
+        if (status?.ok) state.serverStatus = status.data ?? null;
+        const accounts = await run('account.list');
+        if (accounts?.ok) state.accounts = Array.isArray(accounts.data) ? accounts.data : [];
       });
     },
 

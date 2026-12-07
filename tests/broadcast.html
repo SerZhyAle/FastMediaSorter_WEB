@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web broadcast player (FMSWEB-0016)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+    video { inline-size: 320px; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web broadcast player</h1>
+  <p>
+    Replays the player of the exchange screen against a scripted relay: the sealed records of DEVICE-EXCHANGE item DL
+    around real H.264 and AAC-LC (tests/vectors/broadcast/, the phone's sound shape and the FMS_Win and FMS_A video
+    shapes), every state of LIVE-BROADCAST items M, S, T and U on a manual clock, then the same fixtures played through
+    this browser's own Media Source on the real clock, with the stall and burst cases of the live edge.
+  </p>
+  <div id="media"></div>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./broadcast.js"></script>
+</body>
+</html>

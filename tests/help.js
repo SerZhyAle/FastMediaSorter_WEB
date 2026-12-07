@@ -8,7 +8,7 @@ import { helpEntries, resolveHelp } from '../web/app/help.js';
 import { missingHelpTexts } from '../web/app/help-text.js';
 import { collectItems, entryForNode } from '../web/ui/help-layer.js';
 
-const declaredChecks = 12;
+const declaredChecks = 13;
 const forms = new Set(['layer', 'page', 'both', 'inherit', 'none']);
 const results = document.getElementById('results');
 const lines = [];
@@ -226,6 +226,33 @@ async function run() {
     assertEqual(layer.querySelector('.help-note-hint').textContent, ru.helpLayerHint, 'Russian hint');
     press(win, doc.activeElement, 'Escape');
     await waitFor(() => !doc.querySelector('.help-layer'), 'the layer to close');
+  });
+
+  await check('the help note shows help.head and the element ICON-SET glyph when the control has one', async () => {
+    const radio = doc.getElementById('theme-system');
+    radio.focus();
+    press(win, radio, 'F1');
+    const settingsLayer = await waitFor(() => doc.querySelector('.help-layer'), 'the layer on settings');
+    assertEqual(settingsLayer.querySelector('.help-note-name .glyph'), null, 'control without glyph shows none');
+    press(win, doc.activeElement, 'Escape');
+    await waitFor(() => !doc.querySelector('.help-layer'), 'the settings layer to close');
+
+    await navigate(win, '#/');
+    doc.querySelector('[data-command="app.help"]').click();
+    const startLayer = await waitFor(() => doc.querySelector('.help-layer'), 'the layer on start');
+    const mark = startLayer.querySelector('.help-note-mark');
+    assert(mark && mark.src.endsWith('/assets/identity/help-head.svg'), 'help-head mark present');
+    assertEqual(mark.getAttribute('alt'), getStrings('ru').appName, 'help-head carries product name');
+
+    startLayer.querySelector('[data-entry="app.settings"]').focus();
+    const settingsGlyph = startLayer.querySelector('.help-note-name .glyph[data-glyph="app.settings"]');
+    assert(settingsGlyph && settingsGlyph.getAttribute('aria-hidden') === 'true', 'settings glyph before name');
+    assert(startLayer.querySelector('.help-note-name').textContent.includes(getStrings('ru').settings), 'element name beside glyph');
+
+    startLayer.querySelector('[data-entry="start.local"]').focus();
+    assertEqual(startLayer.querySelector('.help-note-name .glyph')?.dataset.glyph, 'content.folder', 'leading entry glyph kept');
+    press(win, doc.activeElement, 'Escape');
+    await waitFor(() => !doc.querySelector('.help-layer'), 'the start layer to close');
   });
 
   localStorage.removeItem('fms-web.preferences');

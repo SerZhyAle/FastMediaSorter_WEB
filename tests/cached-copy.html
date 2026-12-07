@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web cached copy test (S0020)</title>
+  <style>
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web cached copy test</h1>
+  <p>
+    Checks the cached copy of the page: the states and their lines in three languages, the worker adapter against
+    a fake service worker container (refusal reasons, first copy, a waiting build announced with its version and
+    applied only on the person's go-ahead, a tab that did not ask), the About block and the notice of a newer
+    version, and the shape of the worker file and the root manifest. The verdict is the last line.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./cached-copy.js"></script>
+</body>
+</html>

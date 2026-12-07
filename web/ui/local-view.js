@@ -1,13 +1,50 @@
+import { saveBytes } from '../data/file-download.js';
+import { log } from '../data/log.js';
+import { createZip } from '../data/zip-store.js';
 import { commandButton, element, glyph, markUnavailable } from './components.js';
+import {
+  buildBatchRenameDialog,
+  buildConfirmActionDialog,
+  buildFileToolsPanel,
+  buildNewFolderDialog,
+  buildTrashPanel,
+} from './file-ops-dialogs.js';
+import {
+  buildBatchBar,
+  buildConfirmDeleteDialog,
+  buildLocalOptionsPanel,
+  buildRecentPanel,
+  computeSwipeState,
+  rectsIntersect,
+} from './local-panels.js';
+import { createTextEditorSession } from '../app/text-editor.js';
+import { getSecureStrings } from '../app/secure-strings.js';
+import { getSharingStrings } from '../app/sharing-strings.js';
+import { normalizeIncomingShare, prepareOutboundPlan } from '../app/sharing.js';
+import { savedSourceForFragment } from '../app/surfaces.js';
+import { buildIncomingShareDialog, buildSendToDialog } from './share-dialogs.js';
 import { createViewerPane } from './viewer-pane.js';
+import { buildOpenUrlDialog } from './open-url-dialog.js';
+import { openImageEditorModal } from './image-editor-view.js';
+import { createTextEditorView } from './text-editor-view.js';
+import {
+  buildFdSecOpenDialog,
+  buildFdSecPackUnpackDialog,
+  buildSourcePinManageDialog,
+  buildSourcePinUnlockDialog,
+} from './secure-dialogs.js';
 
-// The local surface: open controls, listing choices, the folder path, the folder list and the
-// viewer side by side on one work screen (owner ruling 2026-11-10). The browser object of
-// app/local-browser.js owns the state; this module draws it and forwards the person's input.
+// The local surface: open controls, recent folders, launch banner, batch bar, collapsible local
+// options, listing choices, folder path, folder list (with multi-select, rubber-band and row
+// swipe) and the viewer side by side on one work screen.
 
 const badgeKeys = Object.freeze({ VIDEO: 'badgeVideo', AUDIO: 'badgeAudio' });
 const kindLabels = Object.freeze({ image: 'kindImage', video: 'kindVideo', audio: 'kindAudio', other: 'kindOther' });
 const listKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+
+function fill(text, values) {
+  return text.replace(/\{(\w+)\}/gu, (match, name) => String(values[name] ?? match));
+}
 
 function isEditable(node) {
   return node instanceof HTMLElement && (node.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName));
@@ -17,13 +54,109 @@ function isActivatable(node) {
   return node instanceof HTMLElement && ['BUTTON', 'A', 'VIDEO', 'AUDIO', 'SUMMARY'].includes(node.tagName);
 }
 
-export function createLocalView({ browser, sorter, slideshow, strings, locale, format, viewerCommand, destinationSlot, slots, chords }) {
+export function createLocalView({
+  browser,
+  sorter,
+  slideshow,
+  fileOps = null,
+  wakeLock = null,
+  backdropStore = null,
+  strings,
+  locale,
+  format,
+  viewerCommand,
+  destinationSlot,
+  destinationCopySlot = null,
+  slots,
+  chords,
+  copyText,
+  shareFile,
+  fileHandlingInfo,
+  editorStrings = null,
+  readerStrings = null,
+  getDecodeCacheBudgetMb = () => 0,
+  captureStrings = null,
+  ocrSession = null,
+  ocrStrings = null,
+  draftStore = null,
+  allocator = null,
+  onOpenNotes = null,
+  onOpenCapture = null,
+  localSecurity = null,
+  secureStrings = null,
+  sharingStrings = null,
+  shareTargetInfo = null,
+  onShareSystem = null,
+  onPrint = null,
+  onSaveIncomingToFolder = null,
+  pendingIncomingShare = null,
+  onConsumePendingIncoming = null,
+}) {
   const { state } = browser;
-  const viewer = createViewerPane({ browser, sorter, slideshow, slots, strings, chords });
+  const secStr = secureStrings ?? getSecureStrings(locale());
+  const shStr = sharingStrings ?? getSharingStrings(locale());
+  const fdsec = localSecurity?.fdsec ?? null;
+  const sourcePin = localSecurity?.sourcePin ?? null;
+  let activeDialog = null; // null | 'mkdir' | 'batchRename' | 'trash' | 'tools' | 'openUrl' | 'secureTools' | { kind: 'fdsecOpen' | 'pinManage' | 'permDelete' | 'undoFolderCopy' | 'sendTo' | 'incomingShare' }
+  let activeEditorModal = null;
+  const viewer = createViewerPane({
+    browser,
+    sorter,
+    slideshow,
+    fileOps,
+    wakeLock,
+    backdropStore,
+    slots,
+    strings,
+    editorStrings,
+    readerStrings,
+    getDecodeCacheBudgetMb,
+    captureStrings,
+    ocrSession,
+    ocrStrings,
+    draftStore,
+    allocator,
+    chords,
+    locale,
+    format,
+    copyText,
+    fdsec,
+    secureStrings: secStr,
+    onOpenSecureEntry: async (entry) => {
+      const file = await browser.ensureEntryFile(entry);
+      if (!file) return;
+      activeDialog = { kind: 'fdsecOpen', file };
+      drawDialog();
+    },
+    onForgetTabPassword: () => {
+      fdsec?.forgetTabPassword();
+      setNotice(secStr.fdsecTabPasswordCleared);
+      drawOpsBar();
+      viewer.update('all');
+    },
+    onRequestTrashCurrent: () => {
+      const entry = browser.current();
+      if (entry) fileOps?.trashEntries([entry]);
+    },
+    onSendCurrent: (entry) => openSendToForEntries([entry]),
+    sharingStrings: shStr,
+  });
 
   const folderInput = element('input', { type: 'file', multiple: true, hidden: true, 'aria-label': strings.openFolder });
   folderInput.webkitdirectory = true;
   const filesInput = element('input', { type: 'file', multiple: true, hidden: true, 'aria-label': strings.openFiles });
+  const archiveInput = element('input', {
+    type: 'file',
+    accept: '.zip,.cbz,.7z,.rar,.cbr',
+    hidden: true,
+    'aria-label': strings.openArchive,
+  });
+  const secureFileInput = element('input', {
+    type: 'file',
+    accept: '.fd-sec,*/*',
+    hidden: true,
+    'aria-label': secStr.openSecureButton,
+  });
   folderInput.addEventListener('change', () => {
     browser.openFileList(folderInput.files, strings.localFiles);
     folderInput.value = '';
@@ -32,17 +165,67 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
     browser.openFileList(filesInput.files, strings.localFiles);
     filesInput.value = '';
   });
+  archiveInput.addEventListener('change', () => {
+    if (archiveInput.files && archiveInput.files[0]) browser.openArchiveFile(archiveInput.files[0]);
+    archiveInput.value = '';
+  });
+  secureFileInput.addEventListener('change', () => {
+    const file = secureFileInput.files?.[0] ?? null;
+    secureFileInput.value = '';
+    if (!file) return;
+    activeDialog = { kind: 'fdsecOpen', file };
+    drawDialog();
+  });
 
+  const openFolderPicker = () => (browser.access.handlePicker ? browser.pickFolder() : folderInput.click());
   const folderButton = commandButton({
     id: 'local.openFolder', label: strings.openFolder, glyphMeaning: 'content.folder', rank: 'primary',
-    onActivate: () => (browser.access.handlePicker ? browser.pickFolder() : folderInput.click()),
+    onActivate: openFolderPicker,
   });
-  const filesButton = commandButton({ id: 'local.openFiles', label: strings.openFiles, glyphMeaning: 'action.choose-file', onActivate: () => filesInput.click() });
-  const openRow = element('div', { class: 'command-row local-open' }, [folderButton, filesButton, folderInput, filesInput]);
+  const filesButton = commandButton({
+    id: 'local.openFiles', label: strings.openFiles, glyphMeaning: 'action.choose-file',
+    onActivate: () => filesInput.click(),
+  });
+  const archiveButton = commandButton({
+    id: 'local.openArchive', label: strings.openArchive, glyphMeaning: 'action.choose-file',
+    onActivate: () => archiveInput.click(),
+  });
+  const openSecureButton = fdsec ? commandButton({
+    id: 'local.openSecure',
+    label: secStr.openSecureButton,
+    glyphMeaning: 'content.secret-file',
+    onActivate: () => secureFileInput.click(),
+  }) : null;
+  const openUrlButton = commandButton({
+    id: 'local.openUrl',
+    label: strings.openUrl,
+    onActivate: () => {
+      activeDialog = 'openUrl';
+      drawDialog();
+    },
+  });
+  const receiveSharedButton = commandButton({
+    id: 'local.receiveShared',
+    label: shStr.receiveSharedAction,
+    glyphMeaning: 'action.import',
+    onActivate: () => openIncomingShare(null),
+  });
+  const openRow = element('div', { class: 'command-row local-open' }, [
+    folderButton, filesButton, archiveButton, openSecureButton, openUrlButton, receiveSharedButton, folderInput, filesInput, archiveInput, secureFileInput,
+  ]);
   if (!browser.access.handlePicker && !browser.access.folderInput) markUnavailable(folderButton, strings.folderPickUnavailable);
 
   const status = element('p', { class: 'local-status', role: 'status' });
   const readOnly = element('p', { class: 'local-note', text: strings.readOnlyLine, hidden: true });
+  const actionNotice = element('p', { class: 'local-note', role: 'status', hidden: true });
+  const launchBanner = element('div', { id: 'local-launch-banner', class: 'local-launch-banner', hidden: true });
+  const recentHost = element('div', { class: 'local-recent-host' });
+  const opsBarHost = element('div', { class: 'local-ops-host' });
+  const optionsHost = element('div', { class: 'local-options-host' });
+  const batchHost = element('div', { class: 'local-batch-host' });
+  const confirmHost = element('div', { class: 'local-confirm-host' });
+  const dialogHost = element('div', { class: 'local-dialog-host' });
+  let pendingDeleteEntry = null;
 
   const sortSelect = element('select', { id: 'local-sort', class: 'select-field' }, [
     element('option', { value: 'name', text: strings.sortName }),
@@ -75,12 +258,599 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
 
   const path = element('nav', { class: 'local-path', 'aria-label': strings.pathLabel });
   const list = element('ul', { class: 'local-list', 'aria-label': strings.folderContents });
-  const listPane = element('div', { class: 'local-browse' }, [path, list]);
+  const selectionBand = element('div', { class: 'selection-band', 'aria-hidden': 'true', hidden: true });
+  const listWrap = element('div', { class: 'local-list-wrap' }, [list, selectionBand]);
+  const listPane = element('div', { class: 'local-browse' }, [path, batchHost, listWrap]);
   const body = element('div', { class: 'local-body' }, [listPane, viewer.node]);
   const root = element('div', { class: 'local' }, [
     element('p', { class: 'explanation', text: strings.dropHint }),
-    openRow, readOnly, choices, status, body,
+    openRow, launchBanner, recentHost, opsBarHost, optionsHost, readOnly, actionNotice, choices, status, confirmHost, dialogHost, body,
   ]);
+
+  function setNotice(text) {
+    actionNotice.textContent = text || '';
+    actionNotice.hidden = !text;
+  }
+
+  async function downloadFilesList(files, zipName = 'selected-files.zip') {
+    if (!files || files.length === 0) return { ok: false };
+    try {
+      if (files.length === 1) {
+        const file = files[0];
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        saveBytes(file.name, bytes, file.type || 'application/octet-stream');
+        return { ok: true, name: file.name };
+      }
+      const packed = [];
+      for (const file of files) {
+        packed.push({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) });
+      }
+      if (packed.length === 0) return { ok: false };
+      saveBytes(zipName, createZip(packed), 'application/zip');
+      return { ok: true, name: zipName };
+    } catch (error) {
+      log.warn(`batch download failed (${error && error.name})`);
+      return { ok: false };
+    }
+  }
+
+  async function downloadSelected(entries) {
+    if (!entries || entries.length === 0) return;
+    const files = [];
+    for (const entry of entries) {
+      const file = await browser.ensureEntryFile(entry);
+      if (file) files.push(file);
+    }
+    await downloadFilesList(files, 'selected-files.zip');
+  }
+
+  async function openSendToForEntries(entries) {
+    const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
+    if (list.length === 0) return;
+    const files = [];
+    const remoteUrls = [];
+    const skippedNames = [];
+    for (const entry of list) {
+      if (entry.remoteUrl) {
+        remoteUrls.push({ name: entry.name, url: entry.remoteUrl });
+        continue;
+      }
+      const file = await browser.ensureEntryFile(entry);
+      if (file) files.push(file);
+      else skippedNames.push(entry.name);
+    }
+    if (files.length === 0 && remoteUrls.length === 0) {
+      setNotice(fill(strings.sendCompleted, { name: list[0].name }));
+      return;
+    }
+    const plan = prepareOutboundPlan({ files, remoteUrls, skippedNames }, globalThis.window);
+    activeDialog = { kind: 'sendTo', plan };
+    drawDialog();
+  }
+
+  function openIncomingShare(rawPayload) {
+    const payload = rawPayload ? normalizeIncomingShare(rawPayload) : null;
+    activeDialog = { kind: 'incomingShare', payload };
+    drawDialog();
+  }
+
+  async function sendEntry(entry) {
+    await openSendToForEntries([entry]);
+  }
+
+  function drawConfirm() {
+    if (!pendingDeleteEntry) {
+      confirmHost.replaceChildren();
+      return;
+    }
+    const entry = pendingDeleteEntry;
+    const dialog = buildConfirmDeleteDialog({
+      entryName: entry.name,
+      strings,
+      onCancel: () => {
+        pendingDeleteEntry = null;
+        drawConfirm();
+      },
+      onConfirm: async () => {
+        pendingDeleteEntry = null;
+        drawConfirm();
+        const outcome = await browser.deleteEntry(entry);
+        if (outcome === 'unavailable' || outcome === 'denied') setNotice(strings.deleteUnavailable);
+        else if (outcome === 'failed') setNotice(fill(strings.deleteFailed, { name: entry.name }));
+      },
+    });
+    confirmHost.replaceChildren(dialog);
+    dialog.querySelector('[data-command="confirm.cancel"]')?.focus();
+  }
+
+  function drawRecent() {
+    recentHost.replaceChildren(buildRecentPanel({
+      browser,
+      strings,
+      secureStrings: secStr,
+      onPinGate: () => drawDialog(),
+      onManagePin: sourcePin ? (item) => {
+        activeDialog = { kind: 'pinManage', item };
+        drawDialog();
+      } : null,
+      onNeedPick: ({ kind, item }) => {
+        if (kind === 'denied') setNotice(fill(strings.recentPermissionDenied, { folder: item.label }));
+        else openFolderPicker();
+      },
+    }));
+  }
+
+  function drawOptions() {
+    const existing = optionsHost.querySelector('#local-options');
+    const wasExpanded = existing?.querySelector('.group-header')?.getAttribute('aria-expanded') === 'true';
+    const panel = buildLocalOptionsPanel({ browser, strings, fileHandlingInfo, shareTargetInfo, sharingStrings: shStr });
+    if (wasExpanded) {
+      const header = panel.querySelector('.group-header');
+      const groupBody = panel.querySelector('.group-body');
+      if (header && groupBody) {
+        header.setAttribute('aria-expanded', 'true');
+        groupBody.hidden = false;
+      }
+    }
+    optionsHost.replaceChildren(panel);
+  }
+
+  function drawOpsBar() {
+    const reason = sorter.unavailableReason();
+    const hasSource = Boolean(state.source);
+    let newFolderBtn = commandButton({
+      id: 'local.newFolder',
+      label: strings.newFolder,
+      onActivate: () => {
+        activeDialog = 'mkdir';
+        drawDialog();
+      },
+    });
+    if (!hasSource || reason) newFolderBtn = markUnavailable(newFolderBtn, strings[reason || 'fileOpsUnavailable']);
+
+    const undoCount = fileOps?.state.undoCount ?? 0;
+    const undoLabel = undoCount > 0 ? fill(strings.undoCountLabel, { count: undoCount }) : strings.undoAction;
+    let undoBtn = commandButton({
+      id: 'local.undo',
+      label: undoLabel,
+      onActivate: () => handleUndo(),
+    });
+    if (reason) undoBtn = markUnavailable(undoBtn, strings[reason]);
+    else if (undoCount === 0) undoBtn.setAttribute('aria-disabled', 'true');
+
+    const trashCount = fileOps?.state.trashItems.length ?? 0;
+    const trashBtn = commandButton({
+      id: 'local.trash',
+      label: trashCount > 0 ? `${strings.appTrash} (${trashCount})` : strings.appTrash,
+      onActivate: () => {
+        activeDialog = activeDialog === 'trash' ? null : 'trash';
+        drawDialog();
+      },
+    });
+    const toolsBtn = commandButton({
+      id: 'local.tools',
+      label: strings.fileTools,
+      onActivate: () => {
+        activeDialog = activeDialog === 'tools' ? null : 'tools';
+        drawDialog();
+      },
+    });
+    if (!hasSource) toolsBtn.setAttribute('aria-disabled', 'true');
+
+    const newNoteBtn = editorStrings ? commandButton({
+      id: 'local.newNote',
+      label: editorStrings.newNote,
+      onActivate: openNewTextNoteModal,
+    }) : null;
+    const newCanvasBtn = editorStrings ? commandButton({
+      id: 'local.newCanvas',
+      label: editorStrings.blankCanvas,
+      onActivate: () => {
+        activeEditorModal = openImageEditorModal({
+          host: root,
+          isBlankCanvas: true,
+          strings,
+          editorStrings,
+          allocator,
+          draftStore,
+          onClose: () => { activeEditorModal = null; },
+        });
+      },
+    }) : null;
+    const notesBtn = editorStrings ? commandButton({
+      id: 'local.notes',
+      label: editorStrings.openNotes,
+      onActivate: () => {
+        if (onOpenNotes) onOpenNotes();
+        else location.hash = '#/notes';
+      },
+    }) : null;
+    const captureBtn = captureStrings ? commandButton({
+      id: 'local.capture',
+      label: captureStrings.captureTitle,
+      onActivate: () => {
+        if (onOpenCapture) onOpenCapture();
+        else location.hash = '#/capture';
+      },
+    }) : null;
+
+    const secureToolsBtn = fdsec ? commandButton({
+      id: 'local.secureTools',
+      label: secStr.secureToolsButton,
+      glyphMeaning: 'action.secure',
+      onActivate: () => {
+        activeDialog = activeDialog === 'secureTools' ? null : 'secureTools';
+        drawDialog();
+      },
+    }) : null;
+    const forgetTabBtn = fdsec && fdsec.hasTabPassword() ? commandButton({
+      id: 'local.forgetTabPassword',
+      label: secStr.forgetTabPasswordButton,
+      glyphMeaning: 'action.unsecure',
+      rank: 'secondary',
+      onActivate: () => {
+        fdsec.forgetTabPassword();
+        setNotice(secStr.fdsecTabPasswordCleared);
+        drawOpsBar();
+        if (browser.current()) viewer.update('all');
+      },
+    }) : null;
+
+    opsBarHost.replaceChildren(element('div', { class: 'command-row local-ops-bar' }, [
+      newFolderBtn, undoBtn, trashBtn, toolsBtn, secureToolsBtn, forgetTabBtn, newNoteBtn, newCanvasBtn, notesBtn, captureBtn,
+    ]));
+  }
+
+  function openNewTextNoteModal() {
+    if (!editorStrings) return;
+    let textView = null;
+    let backdrop = null;
+    const close = () => {
+      textView?.dispose();
+      backdrop?.remove();
+      activeEditorModal = null;
+    };
+    const textSession = createTextEditorSession({
+      fileName: '',
+      content: '',
+      isNewCapture: true,
+      isMarkdown: false,
+      draftId: `local-new-note:${Date.now()}`,
+      draftStore,
+      allocator,
+      onChange: (snap) => textView?.sync(snap),
+    });
+    textView = createTextEditorView({ session: textSession, editorStrings, onClose: close });
+    const modal = element('div', {
+      class: 'editor-modal',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': editorStrings.newNote,
+    }, [
+      element('h2', { class: 'editor-title', text: editorStrings.newNote }),
+      textView.root,
+    ]);
+    backdrop = element('div', { class: 'editor-modal-backdrop' }, [modal]);
+    modal.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); close(); }
+    });
+    activeEditorModal = { close };
+    root.append(backdrop);
+    backdrop.querySelector('#text-editor-body')?.focus();
+  }
+
+  async function handleUndo() {
+    if (!fileOps) return;
+    const res = await fileOps.undoLast();
+    if (res?.outcome === 'needs-confirm') {
+      activeDialog = { kind: 'undoFolderCopy' };
+      drawDialog();
+    }
+  }
+
+  function drawDialog() {
+    if (state.pinGate) {
+      const dlg = buildSourcePinUnlockDialog({
+        gate: state.pinGate,
+        strings,
+        secureStrings: secStr,
+        onSubmit: async (pin) => browser.resolvePinGate(pin),
+        onCancel: () => {
+          browser.cancelPinGate();
+          drawDialog();
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('#source-pin-unlock-input')?.focus();
+      return;
+    }
+    if (!activeDialog) {
+      dialogHost.replaceChildren();
+      return;
+    }
+    if (activeDialog === 'secureTools' && fdsec) {
+      const dlg = buildFdSecPackUnpackDialog({
+        fdsec,
+        strings,
+        secureStrings: secStr,
+        formatSize: format.size,
+        onClose: () => { activeDialog = null; drawDialog(); },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('[data-command="fdsec.chooseSingleFile"]')?.focus();
+      return;
+    }
+    if (activeDialog?.kind === 'fdsecOpen' && fdsec) {
+      const dlg = buildFdSecOpenDialog({
+        file: activeDialog.file,
+        fdsec,
+        strings,
+        secureStrings: secStr,
+        formatSize: format.size,
+        onOpened: (res) => {
+          activeDialog = null;
+          drawDialog();
+          drawOpsBar();
+          browser.openDecryptedContainer(res);
+        },
+        onCancel: () => {
+          activeDialog = null;
+          drawDialog();
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('#fdsec-open-password')?.focus();
+      return;
+    }
+    if (activeDialog?.kind === 'pinManage' && sourcePin) {
+      const item = activeDialog.item;
+      Promise.resolve(sourcePin.isProtected(item.key, { markedProtected: Boolean(item.pinProtected) })).then((hasPin) => {
+        if (activeDialog?.kind !== 'pinManage' || activeDialog.item !== item) return;
+        const dlg = buildSourcePinManageDialog({
+          item,
+          hasPin,
+          sourcePin,
+          strings,
+          secureStrings: secStr,
+          onDone: (msg) => {
+            activeDialog = null;
+            drawDialog();
+            setNotice(msg);
+          },
+          onCancel: () => {
+            activeDialog = null;
+            drawDialog();
+          },
+        });
+        dialogHost.replaceChildren(dlg);
+        dlg.querySelector('#source-pin-current, #source-pin-new')?.focus();
+      });
+      return;
+    }
+    if (activeDialog === 'openUrl') {
+      const dlg = buildOpenUrlDialog({
+        initialUrl: state.lastRemoteUrl || '',
+        strings,
+        onCancel: () => { activeDialog = null; drawDialog(); },
+        onSubmit: (verdict) => {
+          activeDialog = null;
+          drawDialog();
+          browser.openRemoteUrl(verdict);
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('#open-url-input')?.focus();
+      return;
+    }
+    if (activeDialog === 'mkdir') {
+      const dlg = buildNewFolderDialog({
+        strings,
+        onCancel: () => { activeDialog = null; drawDialog(); },
+        onSubmit: async (name) => {
+          activeDialog = null;
+          drawDialog();
+          await fileOps?.createFolder(name);
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('#new-folder-input')?.focus();
+      return;
+    }
+    if (activeDialog === 'batchRename') {
+      const entries = browser.selectedEntries();
+      const dlg = buildBatchRenameDialog({
+        entries,
+        existingNames: state.entries.map((item) => item.name),
+        strings,
+        onCancel: () => { activeDialog = null; drawDialog(); },
+        onApply: async (rule) => {
+          activeDialog = null;
+          drawDialog();
+          await fileOps?.executeBatchRename(entries, rule);
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('#br-pattern')?.focus();
+      return;
+    }
+    if (activeDialog === 'trash' && fileOps) {
+      dialogHost.replaceChildren(buildTrashPanel({
+        fileOps,
+        strings,
+        format,
+        locale,
+        onClose: () => { activeDialog = null; drawDialog(); },
+      }));
+      return;
+    }
+    if (activeDialog === 'tools' && fileOps) {
+      dialogHost.replaceChildren(buildFileToolsPanel({
+        browser,
+        fileOps,
+        strings,
+        format,
+        locale,
+        onClose: () => { activeDialog = null; drawDialog(); },
+      }));
+      return;
+    }
+    if (activeDialog?.kind === 'permDelete') {
+      const entries = activeDialog.entries;
+      const dlg = buildConfirmActionDialog({
+        title: fill(strings.confirmPermDeleteTitle, { count: entries.length }),
+        hint: strings.confirmPermDeleteHint,
+        confirmLabel: strings.confirmPermDeleteAction,
+        strings,
+        onCancel: () => { activeDialog = null; drawDialog(); },
+        onConfirm: async () => {
+          activeDialog = null;
+          drawDialog();
+          await fileOps?.permanentDeleteEntries(entries);
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('[data-command="confirm.cancel"]')?.focus();
+      return;
+    }
+    if (activeDialog?.kind === 'undoFolderCopy') {
+      const dlg = buildConfirmActionDialog({
+        title: strings.undoFolderCopyTitle,
+        hint: strings.undoFolderCopyHint,
+        confirmLabel: strings.undoFolderCopyConfirm,
+        strings,
+        onCancel: () => { activeDialog = null; drawDialog(); },
+        onConfirm: async () => {
+          activeDialog = null;
+          drawDialog();
+          await fileOps?.undoLast({ confirmedFolderCopyDelete: true });
+        },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('[data-command="confirm.cancel"]')?.focus();
+      return;
+    }
+    if (activeDialog?.kind === 'sendTo') {
+      const dlg = buildSendToDialog({
+        plan: activeDialog.plan,
+        sharingStrings: shStr,
+        strings,
+        formatSize: (n) => format.size(n, locale()),
+        onShareSystem: async (payload) => {
+          if (typeof onShareSystem === 'function') return onShareSystem(payload);
+          if (payload?.files?.length === 1 && typeof shareFile === 'function') {
+            const res = await shareFile(payload.files[0]);
+            if (res?.cancelled) return { ok: false, cancelled: true };
+            if (res?.ok) return { ok: true, outcome: 'handed-off' };
+          }
+          return { ok: false, unsupported: true, reason: 'no-share-api' };
+        },
+        onDownload: (plan) => downloadFilesList(plan.files, 'selected-files.zip'),
+        onCopy: (value) => (typeof copyText === 'function' ? copyText(value) : false),
+        onPrint: () => (typeof onPrint === 'function' ? onPrint() : { ok: false, reason: 'no-print' }),
+        onClose: () => { activeDialog = null; drawDialog(); },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('button')?.focus();
+      return;
+    }
+    if (activeDialog?.kind === 'incomingShare') {
+      let targetDirHandle = activeDialog.targetDirHandle ?? null;
+      const dlg = buildIncomingShareDialog({
+        payload: activeDialog.payload,
+        targetSupport: typeof shareTargetInfo === 'function' ? shareTargetInfo() : null,
+        hasWriteAccess: Boolean(browser.access?.handlePicker),
+        sharingStrings: shStr,
+        strings,
+        formatSize: (n) => format.size(n, locale()),
+        onPickFiles: (files) => openIncomingShare({ files }),
+        onReviewPasted: ({ title, url, text }) => openIncomingShare({ title, url, text }),
+        onViewFiles: (files) => {
+          activeDialog = null;
+          drawDialog();
+          browser.openFileList(files, strings.localFiles);
+        },
+        onSaveFilesToFolder: async (files, conflictMode) => {
+          if (typeof globalThis.showDirectoryPicker !== 'function' || typeof onSaveIncomingToFolder !== 'function') {
+            return { ok: false, reason: 'no-directory' };
+          }
+          if (!targetDirHandle || conflictMode === 'ask') {
+            try {
+              targetDirHandle = await globalThis.showDirectoryPicker({ id: 'fms-web-share-dest', mode: 'readwrite' });
+              if (activeDialog?.kind === 'incomingShare') activeDialog.targetDirHandle = targetDirHandle;
+            } catch (error) {
+              if (error && error.name === 'AbortError') return { ok: false, cancelled: true };
+              return { ok: false, reason: 'permission-denied' };
+            }
+          }
+          return onSaveIncomingToFolder({ files, directory: targetDirHandle, conflictMode });
+        },
+        onDownloadFiles: (files) => downloadFilesList(files, 'shared-files.zip'),
+        onOpenLinkViewer: (link) => {
+          activeDialog = null;
+          drawDialog();
+          browser.openRemoteUrl({ ok: true, url: link.url, displayName: link.displayName, scheme: link.scheme });
+        },
+        onOpenLinkExternal: (url) => {
+          globalThis.window?.open?.(url, '_blank', 'noopener,noreferrer');
+        },
+        onCopyLink: (url) => (typeof copyText === 'function' ? copyText(url) : false),
+        onCopyText: (value) => (typeof copyText === 'function' ? copyText(value) : false),
+        onSaveTextAsFile: ({ title, text }) => {
+          const content = [title, text].filter(Boolean).join('\n\n');
+          const bytes = new TextEncoder().encode(content);
+          saveBytes('shared-note.txt', bytes, 'text/plain;charset=utf-8');
+        },
+        onClose: () => { activeDialog = null; drawDialog(); },
+      });
+      dialogHost.replaceChildren(dlg);
+      dlg.querySelector('#incoming-paste-url, [data-command="incoming.viewFiles"], [data-command="incoming.openLinkViewer"], [data-command="incoming.close"]')?.focus();
+    }
+  }
+
+  function drawBatch() {
+    batchHost.replaceChildren(buildBatchBar({
+      browser,
+      sorter,
+      strings,
+      sharingStrings: shStr,
+      slots,
+      onDownloadSelected: downloadSelected,
+      onSendSelected: (entries) => openSendToForEntries(entries),
+      onBatchRename: () => {
+        activeDialog = 'batchRename';
+        drawDialog();
+      },
+      onTrashSelected: (entries) => fileOps?.trashEntries(entries),
+      onPermDeleteSelected: (entries) => {
+        if (!entries?.length) return;
+        activeDialog = { kind: 'permDelete', entries };
+        drawDialog();
+      },
+      onZipSelected: (entries) => fileOps?.createZipArchive(entries, {
+        archiveName: 'selected-files.zip',
+        saveToFolder: Boolean(fileOps?.isWritableSource()),
+      }),
+    }));
+  }
+
+  function drawLaunchBanner() {
+    if (!state.launchedFromApp || !state.launchedFileName) {
+      launchBanner.hidden = true;
+      launchBanner.replaceChildren();
+      return;
+    }
+    launchBanner.hidden = false;
+    launchBanner.replaceChildren(
+      element('p', { class: 'local-note', text: fill(strings.launchBanner, { name: state.launchedFileName }) }),
+      commandButton({
+        id: 'local.launchNeighbours',
+        label: strings.launchPickNeighbours,
+        glyphMeaning: 'content.folder',
+        rank: 'primary',
+        onActivate: openFolderPicker,
+      }),
+    );
+  }
 
   function syncControls() {
     sortSelect.value = state.sortKey;
@@ -94,11 +864,18 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
       const input = label.querySelector('input');
       input.checked = state.kinds.includes(input.dataset.kind);
     }
-    readOnly.hidden = !state.source || state.source.writable;
+    readOnly.hidden = !state.source || state.source.writable || state.source.isArchive;
     choices.hidden = !state.source;
     body.hidden = !state.source;
     let message = '';
-    if (state.loading) message = strings.loadingFolder;
+    if (state.archiveNotice) {
+      const { reason, format: fmt, name } = state.archiveNotice;
+      if (reason === 'unsupported-archive-format') message = fill(strings.archiveUnsupportedFormat, { name, format: String(fmt || '').toUpperCase() });
+      else if (reason === 'encrypted') message = fill(strings.archiveEncrypted, { name });
+      else if (reason === 'empty') message = fill(strings.archiveEmpty, { name });
+      else if (reason === 'entry-failed') message = fill(strings.archiveEntryFailed, { name });
+      else message = fill(strings.archiveBroken, { name });
+    } else if (state.loading) message = strings.loadingFolder;
     else if (state.failure) message = strings.unreadableFolder;
     else if (state.source && state.entries.length === 0) message = strings.emptyFolder;
     else if (state.source && state.files.length === 0 && state.entries.some((entry) => !entry.isFolder)) message = strings.nothingMatches;
@@ -111,16 +888,99 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
       path.replaceChildren();
       return;
     }
-    const names = [state.source.label, ...state.path];
-    path.replaceChildren(element('ol', { class: 'path-list' }, names.map((name, depth) => element('li', {}, [
+    const label = state.source.isArchive ? fill(strings.archiveReading, { name: state.source.label }) : state.source.label;
+    const names = [label, ...state.path];
+    const items = names.map((name, depth) => element('li', {}, [
       depth === names.length - 1
         ? element('span', { 'aria-current': 'location', text: name })
         : commandButton({ id: `path.${depth}`, label: name, rank: 'secondary', onActivate: () => browser.goToDepth(depth) }),
-    ]))));
+    ]));
+    if (state.source.isArchive) {
+      items.push(element('li', {}, [
+        commandButton({ id: 'local.leaveArchive', label: strings.leaveArchive, rank: 'secondary', onActivate: () => browser.leaveArchive() }),
+      ]));
+    }
+    path.replaceChildren(element('ol', { class: 'path-list' }, items));
   }
 
   function badge(entry) {
     return element('span', { class: 'item-badge', text: strings[badgeKeys[entry.category] ?? 'badgeOther'] });
+  }
+
+  function attachRowSwipe(row, itemButton, reveal, entry) {
+    let swipePointer = null;
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+    const actionNames = {
+      delete: strings.swipeActionDelete,
+      send: strings.swipeActionSend,
+      info: strings.swipeActionInfo,
+    };
+
+    const actionFor = (direction) => (direction === 'left' ? state.settings.swipeLeft : state.settings.swipeRight);
+    const canRun = (action) => {
+      if (action === 'off') return false;
+      if (action === 'delete') return Boolean(state.source?.writable && !state.source?.isArchive);
+      return true;
+    };
+    const clearSwipe = () => {
+      swipePointer = null;
+      itemButton.style.transform = '';
+      reveal.hidden = true;
+      reveal.textContent = '';
+      reveal.classList.remove('is-triggered');
+    };
+
+    row.addEventListener('pointerdown', (event) => {
+      if (state.mode !== 'list') return;
+      if (event.target instanceof HTMLElement && ['INPUT', 'SELECT'].includes(event.target.tagName)) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      swipePointer = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
+      moved = false;
+    });
+
+    row.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== swipePointer) return;
+      const swipe = computeSwipeState(event.clientX - startX, event.clientY - startY);
+      if (!swipe.active) return;
+      const action = actionFor(swipe.direction);
+      if (!canRun(action)) {
+        clearSwipe();
+        return;
+      }
+      moved = true;
+      const clamped = Math.max(-140, Math.min(140, swipe.distance));
+      itemButton.style.transform = `translateX(${clamped}px)`;
+      reveal.hidden = false;
+      reveal.textContent = actionNames[action] ?? action;
+      reveal.dataset.side = swipe.direction;
+      reveal.classList.toggle('is-triggered', swipe.triggered);
+    });
+
+    const finish = (event) => {
+      if (event.pointerId !== swipePointer) return;
+      const swipe = computeSwipeState(event.clientX - startX, event.clientY - startY);
+      const action = swipe.direction ? actionFor(swipe.direction) : 'off';
+      const shouldRun = swipe.triggered && canRun(action);
+      clearSwipe();
+      if (moved) {
+        itemButton.dataset.swiped = '1';
+        setTimeout(() => { delete itemButton.dataset.swiped; }, 50);
+      }
+      if (!shouldRun) return;
+      if (action === 'info') browser.openInfo(entry);
+      else if (action === 'send') sendEntry(entry);
+      else if (action === 'delete') {
+        pendingDeleteEntry = entry;
+        drawConfirm();
+      }
+    };
+
+    row.addEventListener('pointerup', finish);
+    row.addEventListener('pointercancel', clearSwipe);
   }
 
   function fileItem(entry, index) {
@@ -129,29 +989,102 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
       : null;
     let preview = badge(entry);
     if (state.mode === 'grid' && entry.category === 'IMAGE') {
-      preview = element('img', { class: 'item-thumb', alt: '', loading: 'lazy', decoding: 'async', src: browser.urlFor(entry) });
-      preview.addEventListener('error', () => preview.replaceWith(badge(entry)), { once: true });
+      const src = browser.urlFor(entry);
+      if (src) {
+        preview = element('img', { class: 'item-thumb', alt: '', loading: 'lazy', decoding: 'async', src });
+        preview.addEventListener('error', () => preview.replaceWith(badge(entry)), { once: true });
+      } else if (typeof entry.loadFile === 'function') {
+        const placeholder = badge(entry);
+        preview = placeholder;
+        browser.ensureEntryFile(entry).then(() => {
+          const loadedUrl = browser.urlFor(entry);
+          if (loadedUrl && placeholder.isConnected) {
+            const img = element('img', { class: 'item-thumb', alt: '', loading: 'lazy', decoding: 'async', src: loadedUrl });
+            placeholder.replaceWith(img);
+          }
+        }, () => { /* thumbnail stays badge on archive entry failure */ });
+      }
     }
+    const selected = browser.isSelected(entry);
+    const checkbox = element('input', {
+      type: 'checkbox',
+      class: 'boolean-check local-item-check',
+      'aria-label': fill(strings.selectItem, { name: entry.name }),
+    });
+    checkbox.checked = selected;
+    checkbox.addEventListener('click', (event) => {
+      event.stopPropagation();
+      browser.toggleSelect(index, { range: event.shiftKey });
+    });
+
     const itemButton = element('button', {
-      type: 'button', class: 'local-item', 'data-key': `file:${entry.name}`, 'data-index': index,
+      type: 'button',
+      class: 'local-item',
+      'data-key': `file:${entry.name}`,
+      'data-index': index,
       'aria-current': index === state.index ? 'true' : null,
     }, [preview, element('span', { class: 'item-name', text: entry.name }), details]);
-    itemButton.addEventListener('click', () => browser.openFile(index));
-    return element('li', {}, [itemButton]);
+
+    itemButton.addEventListener('click', (event) => {
+      if (itemButton.dataset.swiped === '1') return;
+      if (event.shiftKey || event.ctrlKey || event.metaKey) {
+        browser.toggleSelect(index, { range: event.shiftKey });
+        return;
+      }
+      browser.openFile(index);
+    });
+
+    const reveal = element('span', { class: 'swipe-reveal', 'aria-hidden': 'true', hidden: true });
+    const row = element('li', { class: `local-item-row${selected ? ' is-selected' : ''}`, 'data-name': entry.name }, [
+      checkbox, itemButton, reveal,
+    ]);
+    attachRowSwipe(row, itemButton, reveal, entry);
+    return row;
   }
 
   function folderItem(entry) {
+    const selected = browser.isFolderSelected ? browser.isFolderSelected(entry) : false;
+    const checkbox = element('input', {
+      type: 'checkbox',
+      class: 'boolean-check local-folder-check',
+      'aria-label': fill(strings.selectFolderItem, { name: entry.name }),
+    });
+    checkbox.checked = selected;
+    checkbox.addEventListener('click', (event) => {
+      event.stopPropagation();
+      browser.toggleSelectFolder?.(entry.name);
+    });
     const itemButton = element('button', { type: 'button', class: 'local-item is-folder', 'data-key': `folder:${entry.name}` }, [
       glyph('content.folder'),
       element('span', { class: 'item-name', text: entry.name }),
     ]);
     itemButton.addEventListener('click', () => browser.enterFolder(entry.name));
-    return element('li', {}, [itemButton]);
+    return element('li', { class: `local-folder-row${selected ? ' is-selected' : ''}`, 'data-folder-name': entry.name }, [
+      checkbox, itemButton,
+    ]);
   }
 
   function drawList() {
     list.className = `local-list is-${state.mode}`;
     list.replaceChildren(...state.folders.map(folderItem), ...state.files.map(fileItem));
+  }
+
+  function syncSelectionDom() {
+    for (const row of list.querySelectorAll('.local-item-row')) {
+      const name = row.dataset.name;
+      const isSel = state.selected.has(name);
+      row.classList.toggle('is-selected', isSel);
+      const box = row.querySelector('.local-item-check');
+      if (box) box.checked = isSel;
+    }
+    for (const row of list.querySelectorAll('.local-folder-row')) {
+      const name = row.dataset.folderName;
+      const isSel = state.selectedFolders?.has(name) ?? false;
+      row.classList.toggle('is-selected', isSel);
+      const box = row.querySelector('.local-folder-check');
+      if (box) box.checked = isSel;
+    }
+    drawBatch();
   }
 
   function markCurrent() {
@@ -170,14 +1103,51 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
   }
 
   function update(part = 'all') {
-    if (['transform', 'sorting', 'slideshow', 'countdown', 'replay'].includes(part)) {
+    if (['transform', 'sorting', 'slideshow', 'countdown', 'replay', 'info', 'resume'].includes(part)) {
       viewer.update(part);
+      return;
+    }
+    if (part === 'selection') {
+      syncSelectionDom();
+      return;
+    }
+    if (part === 'batch') {
+      drawBatch();
+      syncSelectionDom();
+      return;
+    }
+    if (part === 'fileOps') {
+      drawOpsBar();
+      if (activeDialog === 'trash' || activeDialog === 'tools') drawDialog();
+      const notice = fileOps?.state.notice;
+      if (notice) setNotice(fill(strings[notice.key], notice.values));
+      if (browser.current()) viewer.update('all');
+      return;
+    }
+    if (part === 'recent') {
+      drawRecent();
+      return;
+    }
+    if (part === 'pinGate' || part === 'pin' || part === 'fdsec') {
+      drawRecent();
+      drawOpsBar();
+      drawDialog();
+      if (part === 'fdsec' && browser.current()) viewer.update('all');
+      return;
+    }
+    if (part === 'watch') {
+      drawOptions();
       return;
     }
     const focusedKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     if (part === 'all') {
       syncControls();
+      drawLaunchBanner();
+      drawRecent();
+      drawOpsBar();
+      drawOptions();
       drawPath();
+      drawBatch();
       drawList();
       if (focusedKey) list.querySelector(`[data-key="${CSS.escape(focusedKey)}"]`)?.focus();
     } else {
@@ -186,6 +1156,49 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
     list.querySelector('.local-item[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     viewer.update(part);
   }
+
+  // Rubber-band mouse drag selection over `.local-list`.
+  let bandState = null;
+  list.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0 || state.files.length === 0) return;
+    if (event.target instanceof HTMLElement && event.target.closest('button, input, a')) return;
+    const hostRect = listWrap.getBoundingClientRect();
+    bandState = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      hostRect,
+      additive: event.shiftKey || event.ctrlKey || event.metaKey,
+      baseline: new Set(state.selected),
+    };
+    list.setPointerCapture?.(event.pointerId);
+  });
+  list.addEventListener('pointermove', (event) => {
+    if (!bandState || event.pointerId !== bandState.pointerId) return;
+    const left = Math.min(bandState.startX, event.clientX);
+    const top = Math.min(bandState.startY, event.clientY);
+    const right = Math.max(bandState.startX, event.clientX);
+    const bottom = Math.max(bandState.startY, event.clientY);
+    if (right - left < 6 && bottom - top < 6) return;
+    selectionBand.hidden = false;
+    selectionBand.style.left = `${left - bandState.hostRect.left}px`;
+    selectionBand.style.top = `${top - bandState.hostRect.top}px`;
+    selectionBand.style.width = `${right - left}px`;
+    selectionBand.style.height = `${bottom - top}px`;
+    const bandRect = { left, top, right, bottom };
+    const hitNames = bandState.additive ? new Set(bandState.baseline) : new Set();
+    for (const row of list.querySelectorAll('.local-item-row')) {
+      if (rectsIntersect(bandRect, row.getBoundingClientRect())) hitNames.add(row.dataset.name);
+    }
+    browser.setSelectionByNames([...hitNames], { additive: false });
+  });
+  const endBand = (event) => {
+    if (!bandState || event.pointerId !== bandState.pointerId) return;
+    bandState = null;
+    selectionBand.hidden = true;
+  };
+  list.addEventListener('pointerup', endBand);
+  list.addEventListener('pointercancel', endBand);
 
   // Arrow keys move between items of the list; Up and Down move by a row of the grid.
   function moveInList(event) {
@@ -225,23 +1238,44 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
     fullscreen: () => viewer.toggleFullscreen(),
     slideshow: () => slideshow.start({ random: false }),
     randomSlideshow: () => slideshow.start({ random: true }),
+    rename: () => viewer.openRename?.(),
+    deleteTrash: () => {
+      const entry = browser.current();
+      if (entry) fileOps?.trashEntries([entry]);
+    },
+    deletePermanent: () => {
+      const entry = browser.current();
+      if (!entry) return;
+      activeDialog = { kind: 'permDelete', entries: [entry] };
+      drawDialog();
+    },
+    undo: () => handleUndo(),
     back: () => viewer.stepBack(),
   };
   const imageOnly = new Set(['zoomIn', 'zoomOut', 'fit', 'actualSize', 'rotateRight', 'rotateLeft']);
-  const listOnly = new Set(['toggleGrid', 'chooseFromList']);
+  const listOnly = new Set(['toggleGrid', 'chooseFromList', 'undo']);
   const spaceOwners = new Set(['BUTTON', 'A', 'SUMMARY']);
 
   function onKeyDown(event) {
     if (event.defaultPrevented || !state.source || !root.isConnected) return;
     const target = event.target;
+    if (activeEditorModal || pendingDeleteEntry || activeDialog) return;
     // A field or the go-to-number form owns its keys; only Esc leaves it.
     if (isEditable(target) || state.jump) return;
-    // A digit moves the open file to that destination (MEDIA-VIEWER rule 4); with no file open it
-    // does nothing.
+    if (viewer.handleOcrKey(event)) { event.preventDefault(); return; }
+    if (viewer.isDocumentReader() && viewer.handleReaderKey(event)) { event.preventDefault(); return; }
+    // A digit moves the open file to that destination (MEDIA-VIEWER rule 4); Shift+digit copies (F057).
     const slot = destinationSlot(event);
     if (slot !== null) {
       if (browser.current() === null) return;
       sorter.moveCurrentTo(slot);
+      event.preventDefault();
+      return;
+    }
+    const copySlot = typeof destinationCopySlot === 'function' ? destinationCopySlot(event) : null;
+    if (copySlot !== null) {
+      if (browser.current() === null) return;
+      sorter.copyCurrentTo?.(copySlot);
       event.preventDefault();
       return;
     }
@@ -292,11 +1326,22 @@ export function createLocalView({ browser, sorter, slideshow, strings, locale, f
   onVisibility();
 
   update('all');
+  const directSourceKey = savedSourceForFragment(globalThis.location?.hash);
+  if (directSourceKey) {
+    browser.openSavedSourceByKey(directSourceKey);
+  }
+  if (pendingIncomingShare) {
+    const incoming = pendingIncomingShare;
+    onConsumePendingIncoming?.();
+    openIncomingShare(incoming);
+  }
 
   return {
     root,
     update,
+    openIncomingShare,
     dispose() {
+      activeEditorModal?.close();
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('visibilitychange', onVisibility);
       viewer.dispose();

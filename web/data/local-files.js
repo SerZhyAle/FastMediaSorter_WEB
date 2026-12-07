@@ -44,6 +44,20 @@ export function sourceFromDirectoryHandle(handle) {
   };
 }
 
+export async function listMatchingFiles(handle, matches) {
+  const entries = [];
+  for await (const child of handle.values()) {
+    if (child.kind !== 'file' || !matches(child.name)) continue;
+    try {
+      entries.push(fileEntry(await child.getFile(), child.name));
+    } catch (error) {
+      log.warn(`music file could not be read (${error && error.name})`);
+      entries.push({ name: child.name, isFolder: false, file: null });
+    }
+  }
+  return entries;
+}
+
 // A folder input names each file by its path under the picked folder ("Holiday/day 1/a.jpg");
 // a plain file input has no folders at all.
 export function sourceFromFileList(fileList, fallbackLabel) {

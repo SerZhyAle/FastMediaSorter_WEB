@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web remote-control controller core (FMSWEB-0076)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web remote-control controller core</h1>
+  <p>
+    Verifies DEVICE-EXCHANGE 1.18 command sealing contexts, command-request / command-result frames,
+    directory command-v1 exposure, item GE EN/RU/UK command refusals, and REMOTE-CONTROL 0.10
+    controller session behavior.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./remote-control-core.js"></script>
+</body>
+</html>

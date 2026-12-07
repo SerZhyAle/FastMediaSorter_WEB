@@ -49,8 +49,7 @@ export function exchangeMark({ size = 24, scale = 1, label = '' } = {}) {
 }
 
 // One command: a stable id, one caption, one handler for every route that invokes it.
-// rank: 'ordinary' | 'primary' | 'secondary' | 'destructive'. iconOnly keeps the caption as the
-// accessible name and tooltip.
+// A compact command keeps its accessible name and pointer tooltip even when CSS hides the caption.
 export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', iconOnly = false, onActivate, attributes = {} }) {
   const button = element('button', {
     type: 'button',
@@ -61,7 +60,7 @@ export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', icon
     ...attributes,
   }, [
     glyphMeaning ? glyph(glyphMeaning) : null,
-    iconOnly ? null : element('span', { class: 'command-caption', text: label }),
+    element('span', { class: 'command-caption', text: label }),
   ]);
   if (onActivate) {
     button.addEventListener('click', (event) => {
@@ -129,7 +128,7 @@ export function topicGroup({ id, title, expanded = true, onToggle, body = [] }) 
 
 // An exclusive choice: a fieldset of native radio buttons; options carry their own `lang` when
 // they are endonyms.
-export function choiceGroup({ id, legend, glyphMeaning, hint, options, value, onChange }) {
+export function choiceGroup({ id, legend, hint, options, value, onChange }) {
   const hintId = hint ? `${id}-hint` : null;
   const rows = options.map((option) => {
     const input = element('input', { type: 'radio', name: id, value: option.value, id: `${id}-${option.value}` });
@@ -143,7 +142,7 @@ export function choiceGroup({ id, legend, glyphMeaning, hint, options, value, on
     ]);
   });
   return element('fieldset', { class: 'choice-group', 'data-choice': id, 'aria-describedby': hintId }, [
-    element('legend', { class: 'choice-legend' }, [glyphMeaning ? glyph(glyphMeaning) : null, element('span', { text: legend })]),
+    element('legend', { class: 'choice-legend', text: legend }),
     hint ? element('p', { id: hintId, class: 'explanation', text: hint }) : null,
     element('div', { class: 'choice-options' }, rows),
   ]);

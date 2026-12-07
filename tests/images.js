@@ -2,9 +2,11 @@
 // byte by byte (GIF, APNG, EXIF JPEG and a 50 MiB GIF), checks how the engine decodes them, then
 // drops them on the real page in a same-origin frame. A PASS requires every declared check to have
 // executed. Frame counts are read through ImageDecoder only where the engine has it; the line says
-// which engine path ran.
+// which engine path ran. The F081 pass (FMSWEB-0093) adds an engine-encoded AVIF round trip and
+// the HEIC/HEIF/AVIF decode-failure reason checks against corrupt input.
 
-const declaredChecks = 8;
+const declaredChecks = 11;
+const smokeClock = 'real';
 const results = document.getElementById('results');
 const lines = [];
 let failures = 0;
@@ -176,6 +178,7 @@ async function frameCount(blob) {
   if (typeof ImageDecoder !== 'function' || !(await ImageDecoder.isTypeSupported(blob.type))) return null;
   const decoder = new ImageDecoder({ data: await blob.arrayBuffer(), type: blob.type });
   try {
+    await decoder.tracks.ready;
     await decoder.completed;
     return decoder.tracks.selectedTrack.frameCount;
   } finally {
@@ -203,6 +206,14 @@ async function run() {
   const exif6 = await exifJpegBlob(6);
   const exif1 = await exifJpegBlob(1);
   const big = gifBlob(1024, 1024, Array.from({ length: 70 }, (_, n) => [n * 3, 120, 255 - n * 3]));
+  const garbage = new Uint8Array(48).fill(7);
+  const badHeic = new Blob([garbage], { type: 'image/heic' });
+  const badJpg = new Blob([garbage], { type: 'image/jpeg' });
+  const avifCanvas = document.createElement('canvas');
+  avifCanvas.width = 4;
+  avifCanvas.height = 2;
+  avifCanvas.getContext('2d').fillRect(0, 0, 4, 2);
+  const avifBlob = await new Promise((resolve) => avifCanvas.toBlob(resolve, 'image/avif'));
 
   await check('a two-frame GIF decodes and keeps its frames', async () => {
     const size = await decodeSize(gif);
@@ -256,14 +267,17 @@ async function run() {
   add(exif6, 'c-exif6.jpg', 3);
   add(exif1, 'd-exif1.jpg', 4);
   add(big, 'e-big.gif', 5);
+  add(avifBlob, 'f-photo.avif', 6);
+  add(badHeic, 'g-photo.heic', 7);
+  add(badJpg, 'h-photo.jpg', 8);
   doc.querySelector('.local').dispatchEvent(new win.DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
-  await until(() => doc.querySelectorAll('.local-item').length === 5);
+  await until(() => doc.querySelectorAll('.local-item').length === 8);
   doc.getElementById('local-mode-grid')?.click();
-  await until(() => doc.querySelectorAll('.item-thumb').length === 5);
+  await until(() => doc.querySelectorAll('.item-thumb').length === 8);
 
   await check('the grid shows every picture as an oriented image thumbnail', async () => {
     const thumbs = [...doc.querySelectorAll('.item-thumb')];
-    assertEqual(thumbs.length, 5, 'thumbnails');
+    assertEqual(thumbs.length, 8, 'thumbnails');
     assertEqual(win.getComputedStyle(thumbs[0]).imageOrientation, 'from-image', 'thumbnail orientation');
     const oriented = doc.querySelector('.local-item[data-index="2"] .item-thumb');
     assert(await until(() => oriented.complete && oriented.naturalWidth > 0), 'oriented thumbnail decoded');
@@ -291,6 +305,30 @@ async function run() {
     doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'PageUp', bubbles: true, cancelable: true }));
     assert(await until(() => doc.querySelector('.viewer-name')?.textContent === 'd-exif1.jpg', 1000), 'PageUp paged away within a second');
     return `largest timer gap ${gap} ms`;
+  });
+
+  await check('an AVIF photo this engine encodes opens in the viewer', async () => {
+    if (avifBlob.type !== 'image/avif') return `unobserved: this engine cannot encode AVIF (got ${avifBlob.type})`;
+    doc.querySelector('.local-item[data-index="5"]').click();
+    const picture = () => doc.querySelector('.viewer-image');
+    assert(await until(() => doc.querySelector('.viewer-name')?.textContent === 'f-photo.avif' && picture()?.naturalWidth > 0), 'AVIF decoded');
+    return `${picture().naturalWidth}x${picture().naturalHeight}`;
+  });
+
+  await check('an undecodable HEIC discloses the one-line format reason', async () => {
+    doc.querySelector('.local-item[data-index="6"]').click();
+    assert(
+      await until(() => [...doc.querySelectorAll('.viewer-message')].some((p) => p.textContent === 'This browser cannot open this image format.')),
+      'format reason shown',
+    );
+  });
+
+  await check('a corrupt JPEG keeps the generic picture message', async () => {
+    doc.querySelector('.local-item[data-index="7"]').click();
+    assert(
+      await until(() => [...doc.querySelectorAll('.viewer-message')].some((p) => p.textContent === 'This browser cannot show this picture.')),
+      'generic message shown',
+    );
   });
 
   localStorage.removeItem('fms-web.local-view');

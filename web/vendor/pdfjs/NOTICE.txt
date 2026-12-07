@@ -1,0 +1,6 @@
+PDF.js 6.5.438 (pdf.mjs, pdf.worker.mjs)
+Source: https://github.com/mozilla/pdf.js (npm package pdfjs-dist@6.5.438)
+License: Apache License, Version 2.0 (see LICENSE in this directory)
+
+FastMediaSorter for Web ships only the display layer (pdf.mjs and pdf.worker.mjs)
+with document scripting disabled (enableScripting: false, isEvalSupported: false).

@@ -1,11 +1,13 @@
 import { choiceGroup, commandButton, element, markUnavailable } from './components.js';
+import { stepAdvice } from './check-steps.js';
+import { qrPicture } from './qr-svg.js';
+import { hostSettingsSectionView, limitsSectionView, statementSectionView, statusMetricsView } from './admin-host-view.js';
 import { replyMessage, rowMessage } from '../app/admin-messages.js';
 import { ownLimitKeys } from '../app/admin-session.js';
-import { qrCode } from '../data/qr-code.js';
 import { saveBytes } from '../data/file-download.js';
 import { log } from '../data/log.js';
 
-// The server administration surface (feature matrix rows 32-37) drawn from the session's state.
+// The server administration surface (feature matrix rows 32-38) drawn from the session's state.
 // DOM only: every operation is a method of app/admin-session.js. The view is rebuilt on each state
 // change; typed field values and the focus are carried across by element id.
 
@@ -39,41 +41,17 @@ function textField({ id, label, hint, type = 'text', autocomplete = 'off', value
   ]);
 }
 
-function message(container, { what, advice, code }, strings) {
+// What happened, then what to try one step at a time with Next step (item CY), the code under Details
+// (item DA). `shown` keys the step reached across a rebuild of the view.
+function message(container, { what, steps, code }, strings, shown = null) {
   container.append(element('div', { class: 'admin-message', role: 'alert' }, [
     element('p', { class: 'admin-message-what', text: what }),
-    advice ? element('p', { class: 'admin-message-advice', text: advice }) : null,
+    stepAdvice({ message: shown, steps, className: 'admin-message-advice', command: 'admin.nextStep', nextLabel: strings.adminNextStep }),
     element('details', { class: 'admin-message-details' }, [
       element('summary', { text: strings.adminDetails }),
       element('code', { text: code }),
     ]),
   ]));
-}
-
-function qrPicture(text, label) {
-  const qr = qrCode(text);
-  if (!qr) return null;
-  const quiet = 4;
-  const size = qr.size + quiet * 2;
-  let path = '';
-  qr.modules.forEach((row, y) => row.forEach((dark, x) => {
-    if (dark) path += `M${x + quiet} ${y + quiet}h1v1h-1z`;
-  }));
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-  svg.setAttribute('class', 'admin-qr');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', label);
-  svg.setAttribute('shape-rendering', 'crispEdges');
-  const back = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  back.setAttribute('class', 'admin-qr-light');
-  back.setAttribute('width', String(size));
-  back.setAttribute('height', String(size));
-  const marks = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  marks.setAttribute('class', 'admin-qr-dark');
-  marks.setAttribute('d', path);
-  svg.append(back, marks);
-  return svg;
 }
 
 export function createAdminView({ session, strings, host, language, format, copyText }) {
@@ -166,7 +144,7 @@ export function createAdminView({ session, strings, host, language, format, copy
     const children = [form];
     if (state.message?.kind === 'row') {
       const holder = element('div');
-      message(holder, rowMessage(state.message.id, language), strings);
+      message(holder, rowMessage(state.message.id, language, host), strings, state.message);
       children.push(holder);
     }
     return section('admin-signin', strings.adminSignInTitle, children);
@@ -180,14 +158,15 @@ export function createAdminView({ session, strings, host, language, format, copy
     return line;
   }
 
-  // The first block, as on the phone: the signed-in line and Sign out. Refresh follows Sign out as the
-  // page's own addition - a page has no pull-to-refresh.
+  // The first block, as on the phone: the signed-in line, server status metrics, and Sign out.
+  // Refresh follows Sign out as the page's own addition - a page has no pull-to-refresh.
   function statusView() {
     return section('admin-session', strings.adminStatus, [
       element('div', { class: 'admin-session-text' }, [
         element('p', { text: fill(strings.adminSignedIn, { host }) }),
         state.expiresSeconds ? element('p', { class: 'explanation', text: fill(strings.adminIdleWindow, { minutes: Math.round(state.expiresSeconds / 60) }) }) : null,
       ]),
+      statusMetricsView({ serverStatus: state.serverStatus, strings, format, language }),
       element('div', { class: 'command-row' }, [
         commandButton({ id: 'admin.signOut', label: strings.adminSignOut, rank: 'secondary', onActivate: () => session.signOut() }),
         commandButton({ id: 'admin.refresh', label: strings.adminRefresh, onActivate: () => run(session.refresh()) }),
@@ -462,12 +441,41 @@ export function createAdminView({ session, strings, host, language, format, copy
     ]);
   }
 
-  // Status, Accounts, Invitations, Shared invitation: the phone's order. A one-time secret stands directly
+  // Status, Accounts, Invitations, Shared invitation, Limits: the phone's order, followed by
+  // read-only Host settings and the operator statement (row 38). A one-time secret stands directly
   // above the block whose form made it, so it is on screen where the person just pressed the button.
   function readyView() {
     const once = oneTimeView();
     const fromInvitation = state.oneTime?.kind === 'invitation';
-    return [statusView(), noticeView(), fromInvitation ? null : once, accountsView(), fromInvitation ? once : null, invitationsView(), sharedView()];
+    const limits = limitsSectionView({
+      policy: state.policy,
+      strings,
+      fieldError,
+      value,
+      onFieldError: (errorId, focusId) => {
+        fieldError = errorId;
+        update();
+        root.querySelector(`#${CSS.escape(focusId)}`)?.focus();
+      },
+      onSave: (payload) => run(session.setPolicy(payload)),
+      section,
+      textField,
+      limitsSummary,
+    });
+    const hostSettings = hostSettingsSectionView({ serverStatus: state.serverStatus, host, strings, section });
+    const statement = statementSectionView({ serverStatus: state.serverStatus, strings, language, section });
+    return [
+      statusView(),
+      noticeView(),
+      fromInvitation ? null : once,
+      accountsView(),
+      fromInvitation ? once : null,
+      invitationsView(),
+      sharedView(),
+      limits,
+      hostSettings,
+      statement,
+    ];
   }
 
   function update() {
@@ -485,7 +493,7 @@ export function createAdminView({ session, strings, host, language, format, copy
       const node = root.querySelector(`#${CSS.escape(id)}`);
       if (node) node.checked = true;
     }
-    if (fieldError && fieldError !== 'admin-limits') {
+    if (fieldError && fieldError !== 'admin-limits' && fieldError !== 'admin-policy') {
       const field = root.querySelector(`#${CSS.escape(fieldError)}`);
       if (field) {
         field.setAttribute('aria-invalid', 'true');

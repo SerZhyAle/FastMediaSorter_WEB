@@ -35,6 +35,41 @@
   --gap: calc(8px * var(--ui-scale));
   --group-gap: calc(16px * var(--ui-scale));
   --radius: calc(4px * var(--ui-scale));
+  --dest-1: #174a8b;
+  --dest-ink-1: #ffffff;
+  --dest-2: #176235;
+  --dest-ink-2: #ffffff;
+  --dest-3: #8a3d00;
+  --dest-ink-3: #ffffff;
+  --dest-4: #6a287e;
+  --dest-ink-4: #ffffff;
+  --dest-5: #0e636e;
+  --dest-ink-5: #ffffff;
+  --dest-6: #942336;
+  --dest-ink-6: #ffffff;
+  --dest-7: #4a5514;
+  --dest-ink-7: #ffffff;
+  --dest-8: #3e4784;
+  --dest-ink-8: #ffffff;
+  --dest-9: #78355b;
+  --dest-ink-9: #ffffff;
+  --dest-0: #3d4854;
+  --dest-ink-0: #ffffff;
+  --sub-white: #ffffff;
+  --sub-yellow: #ffe45e;
+  --sub-cyan: #72efdd;
+  --sub-green: #9bf6a6;
+  --sub-bg: rgba(16, 18, 22, 0.78);
+  --tok-keyword: #174a8b;
+  --tok-string: #176235;
+  --tok-comment: #465362;
+  --tok-number: #8a3d00;
+  --tok-tag: #6a287e;
+  --tok-heading: #174a8b;
+  --reader-sepia-bg: #f5ecd9;
+  --reader-sepia-fg: #3b2b1a;
+  --reader-paper-bg: #ffffff;
+  --reader-paper-fg: #17202c;
 }
 
 :root[data-theme='dark'] {
@@ -63,6 +98,41 @@
   --group-header: #303e4e;
   --focus: #b7d3ff;
   --scrim: #000000a0;
+  --dest-1: #9ac3ff;
+  --dest-ink-1: #101820;
+  --dest-2: #8ee2ad;
+  --dest-ink-2: #101820;
+  --dest-3: #ffc184;
+  --dest-ink-3: #101820;
+  --dest-4: #e0b0ff;
+  --dest-ink-4: #101820;
+  --dest-5: #84dce6;
+  --dest-ink-5: #101820;
+  --dest-6: #ffadb8;
+  --dest-ink-6: #101820;
+  --dest-7: #cde080;
+  --dest-ink-7: #101820;
+  --dest-8: #b5c0ff;
+  --dest-ink-8: #101820;
+  --dest-9: #f6b0d6;
+  --dest-ink-9: #101820;
+  --dest-0: #c7d1dc;
+  --dest-ink-0: #101820;
+  --sub-white: #ffffff;
+  --sub-yellow: #ffe45e;
+  --sub-cyan: #72efdd;
+  --sub-green: #9bf6a6;
+  --sub-bg: rgba(10, 12, 16, 0.82);
+  --tok-keyword: #9ac3ff;
+  --tok-string: #8ee2ad;
+  --tok-comment: #9ba9b7;
+  --tok-number: #ffc184;
+  --tok-tag: #e0b0ff;
+  --tok-heading: #a9cbff;
+  --reader-sepia-bg: #f5ecd9;
+  --reader-sepia-fg: #3b2b1a;
+  --reader-paper-bg: #ffffff;
+  --reader-paper-fg: #17202c;
 }
 
 :root[data-input-profile='pointer'] {
@@ -98,6 +168,31 @@
     --group-header: ButtonFace;
     --focus: Highlight;
     --scrim: transparent;
+    --dest-1: ButtonFace;
+    --dest-ink-1: ButtonText;
+    --dest-2: ButtonFace;
+    --dest-ink-2: ButtonText;
+    --dest-3: ButtonFace;
+    --dest-ink-3: ButtonText;
+    --dest-4: ButtonFace;
+    --dest-ink-4: ButtonText;
+    --dest-5: ButtonFace;
+    --dest-ink-5: ButtonText;
+    --dest-6: ButtonFace;
+    --dest-ink-6: ButtonText;
+    --dest-7: ButtonFace;
+    --dest-ink-7: ButtonText;
+    --dest-8: ButtonFace;
+    --dest-ink-8: ButtonText;
+    --dest-9: ButtonFace;
+    --dest-ink-9: ButtonText;
+    --dest-0: ButtonFace;
+    --dest-ink-0: ButtonText;
+    --sub-white: CanvasText;
+    --sub-yellow: CanvasText;
+    --sub-cyan: CanvasText;
+    --sub-green: CanvasText;
+    --sub-bg: Canvas;
   }
 }
 

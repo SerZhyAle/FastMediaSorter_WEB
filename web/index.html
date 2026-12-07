@@ -5,16 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>FastMediaSorter for Web</title>
-  <link rel="icon" href="vendor/app-icon/favicon.ico" sizes="any">
-  <link rel="apple-touch-icon" href="vendor/app-icon/apple-touch-icon.png">
+  <link rel="icon" href="assets/identity/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="assets/identity/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/identity/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="assets/identity/apple-touch-icon.png" sizes="180x180">
+  <!-- fixed-colour: Safari reads the pinned-tab tint from the link metadata. -->
+  <link rel="mask-icon" href="assets/identity/pinned-tab.svg" color="#0E66CC">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles/palette.css">
   <link rel="stylesheet" href="styles/shell.css">
+  <link rel="stylesheet" href="styles/settings.css">
   <link rel="stylesheet" href="styles/local.css">
+  <link rel="stylesheet" href="styles/editor.css">
+  <link rel="stylesheet" href="styles/capture.css">
+  <link rel="stylesheet" href="styles/ocr.css">
+  <link rel="stylesheet" href="styles/streams.css">
   <link rel="stylesheet" href="styles/help.css">
   <link rel="stylesheet" href="styles/admin.css">
+  <link rel="stylesheet" href="styles/account.css">
+  <link rel="stylesheet" href="styles/external-control.css">
+  <link rel="stylesheet" href="styles/tools.css">
+  <link rel="stylesheet" href="styles/cloud.css">
+  <link rel="stylesheet" href="styles/reader.css">
+  <script src="vendor/wave-particles/wave-particles.js"></script>
   <script type="module" src="main.js"></script>
 </head>
 <body>
   <div id="app" class="app"></div>
+  <div id="app-announce" class="announcer" role="status"></div>
 </body>
 </html>

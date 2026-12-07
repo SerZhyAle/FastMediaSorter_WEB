@@ -1,4 +1,5 @@
 import { commandButton, element, markUnavailable } from './components.js';
+import { access, pickDirectoryHandle, sourceFromFileList } from '../data/local-files.js';
 
 // The slideshow controls of the viewer and its countdown badge. The group is redrawn alone on a
 // slideshow change, so a playing video is never restarted; the badge text changes in place.
@@ -12,6 +13,43 @@ export function createSlideshowBar({ slideshow, strings, chords }) {
   const node = element('div', { class: 'viewer-slideshow command-row', role: 'group', 'aria-label': strings.slideshowControls });
   // Decorative: the timer is also stated by the status line; a spoken 3-2-1 would only chatter.
   const countdown = element('span', { class: 'slideshow-countdown', 'aria-hidden': 'true', hidden: true });
+  const musicInput = element('input', { type: 'file', multiple: true, hidden: true, 'aria-label': strings.musicSelect });
+  musicInput.webkitdirectory = true;
+  musicInput.addEventListener('change', () => {
+    if (musicInput.files?.length) slideshow.music.select(sourceFromFileList(musicInput.files, strings.musicFolder));
+    musicInput.value = '';
+  });
+
+  async function selectMusic() {
+    if (!access.handlePicker) { musicInput.click(); return; }
+    try {
+      const source = await pickDirectoryHandle();
+      if (source) slideshow.music.select(source);
+    } catch (error) {
+      slideshow.music.sourceUnavailable();
+    }
+  }
+
+  function musicControls() {
+    const music = slideshow.music.state;
+    let select = button('slideshow.musicSelect', '', strings.musicSelect, selectMusic);
+    const supported = (access.handlePicker || access.folderInput) && typeof Audio !== 'undefined';
+    if (!supported) select = markUnavailable(select, strings.musicUnsupported);
+    const message = strings[`musicStatus${music.status[0].toUpperCase()}${music.status.slice(1)}`];
+    return element('div', { class: 'viewer-music' }, [
+      element('div', { class: 'command-row' }, [
+        select,
+        music.source ? button('slideshow.musicClear', '', strings.musicClear, () => slideshow.music.clear()) : null,
+        music.status === 'playing' ? button('slideshow.musicSkip', '', strings.musicSkip, () => slideshow.music.skip()) : null,
+        music.status === 'gesture' ? button('slideshow.musicResume', '', strings.musicResume, () => slideshow.music.resume()) : null,
+        music.status === 'permission' ? button('slideshow.musicReconnect', '', strings.musicReconnect, () => slideshow.music.reconnect()) : null,
+        musicInput,
+      ]),
+      element('p', { class: 'viewer-note', role: 'status', text: fill(message, { folder: music.source?.label ?? '', track: music.track }) }),
+      music.pickerFailed ? element('p', { class: 'viewer-note', role: 'status', text: strings.musicPickerFailed }) : null,
+      music.source && !music.persistent ? element('p', { class: 'viewer-note', text: strings.musicPerVisit }) : null,
+    ]);
+  }
 
   function labelled(label, command) {
     return chords[command] ? `${label} (${chords[command]})` : label;
@@ -59,6 +97,7 @@ export function createSlideshowBar({ slideshow, strings, chords }) {
         ]),
       );
     }
+    node.append(musicControls());
     drawCountdown();
     if (!focused) return;
     const target = node.querySelector(`[data-command="${CSS.escape(focused)}"]`) ?? node.querySelector(`#${CSS.escape(focused)}`)

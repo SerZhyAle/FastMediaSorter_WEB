@@ -19,6 +19,11 @@
     A module without the declaration, or a PASS reporting zero checks, is "could not verify"; a PASS
     reporting another count is a FAIL.
 
+    The headless --dump-dom run uses a virtual clock that does not wait for IndexedDB. A page whose
+    module declares `const smokeClock = 'real';` runs on the real clock instead: the browser opens
+    with a DevTools port and the script reads #results over the DevTools protocol until it holds a
+    SMOKE line. -Browser picks Chrome or Edge, so each Chromium engine of the floor can be named.
+
     The browser run is bounded by a wall-clock ceiling (-TimeoutSeconds). On expiry the browser
     process tree this script started is stopped and the run is "could not verify", never FAIL.
 
@@ -28,6 +33,7 @@
 .EXAMPLE
     pwsh -NoProfile -File tests/smoke.ps1
     pwsh -NoProfile -File tests/smoke.ps1 -Page tests/smoke.html
+    pwsh -NoProfile -File tests/smoke.ps1 -Page tests/crypto.html -Browser Edge
     pwsh -NoProfile -File tests/smoke.ps1 -ListTier Release
     pwsh -NoProfile -File tests/smoke.ps1 -SelfTest
 
@@ -57,6 +63,10 @@ param(
     # Wall-clock ceiling of the browser run, in seconds; expiry exits 2.
     [int] $TimeoutSeconds = 60,
 
+    # Which browser runs the page: Auto (the first of Chrome and Edge found), Chrome or Edge.
+    [ValidateSet('Auto', 'Chrome', 'Edge')]
+    [string] $Browser = 'Auto',
+
     # Run the verdict, declared-count and timeout cases without a browser.
     [switch] $SelfTest
 )
@@ -64,21 +74,44 @@ param(
 $ErrorActionPreference = 'Stop'
 $tiers = @{
     Fast = @()
-    Release = @('tests/smoke.html', 'tests/shell.html', 'tests/local.html', 'tests/images.html', 'tests/help.html', 'tests/diagnostic.html', 'tests/admin.html')
+    Release = @('tests/smoke.html', 'tests/shell.html', 'tests/local.html', 'tests/editing-notes.html', 'tests/capture.html', 'tests/ocr.html', 'tests/streams.html', 'tests/cloud-sources.html', 'tests/slideshow-music.html', 'tests/slideshow-storage.html', 'tests/images.html', 'tests/help.html', 'tests/diagnostic.html', 'tests/diagnostics.html', 'tests/admin.html', 'tests/crypto.html', 'tests/account.html', 'tests/exchange.html', 'tests/broadcast.html', 'tests/cached-copy.html', 'tests/folder.html', 'tests/remote-control-core.html', 'tests/remote-control.html', 'tests/broadcaster.html', 'tests/settings-extended.html', 'tests/settings-standard.html', 'tests/secure-containers.html', 'tests/system-shell.html', 'tests/document-readers.html', 'tests/sharing.html')
 }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
-function Get-DeclaredCheckCount {
-    # The count the page's own test module declares; $null when the page or its module carries none.
+function Get-PageModuleText {
+    # The source of the page's own test module; $null when the page names none or it is missing.
     param([Parameter(Mandatory)][string] $PageFile)
     $html = Get-Content -LiteralPath $PageFile -Raw -Encoding utf8
     $script = [regex]::Match($html, '<script\b[^>]*\btype\s*=\s*"module"[^>]*\bsrc\s*=\s*"(?<src>[^"]+)"')
     if (-not $script.Success) { return $null }
     $modulePath = Join-Path (Split-Path -Parent $PageFile) ($script.Groups['src'].Value -replace '/', [IO.Path]::DirectorySeparatorChar)
     if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) { return $null }
-    $declared = [regex]::Match((Get-Content -LiteralPath $modulePath -Raw -Encoding utf8), '(?m)^const declaredChecks = (?<n>\d+);')
+    return Get-Content -LiteralPath $modulePath -Raw -Encoding utf8
+}
+
+function Get-DeclaredCheckCount {
+    # The count the page's own test module declares; $null when the page or its module carries none.
+    param([Parameter(Mandatory)][string] $PageFile)
+    $declared = [regex]::Match([string](Get-PageModuleText -PageFile $PageFile), '(?m)^const declaredChecks = (?<n>\d+);')
     if (-not $declared.Success) { return $null }
     return [int]$declared.Groups['n'].Value
+}
+
+function Get-SmokeClock {
+    # 'real' when the page's module declares `const smokeClock = 'real';`, else 'virtual'.
+    param([Parameter(Mandatory)][string] $PageFile)
+    $text = [string](Get-PageModuleText -PageFile $PageFile)
+    if ($text -cmatch "(?m)^const smokeClock = 'real';") { return 'real' }
+    return 'virtual'
+}
+
+function Resolve-Browser {
+    # The executable for -Browser: Auto takes the first of Chrome and Edge found; $null when none is.
+    param([Parameter(Mandatory)][string] $Choice)
+    $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
+    $edge = @("$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")
+    $candidates = switch ($Choice) { 'Chrome' { $chrome } 'Edge' { $edge } default { $chrome + $edge } }
+    return $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 }
 
 function Get-SmokeVerdict {
@@ -130,6 +163,80 @@ function Invoke-BoundedProcess {
     }
 }
 
+function Get-FreePort {
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $free = ($listener.LocalEndpoint).Port
+    $listener.Stop()
+    return $free
+}
+
+function Invoke-LiveRun {
+    # Real-clock run for a page whose work the virtual clock does not wait for (IndexedDB): opens
+    # the page in a headless browser with a DevTools port and reads #results over the DevTools
+    # protocol every 200 ms until it holds a SMOKE line or $Seconds pass. The browser process tree
+    # this function started is stopped before it returns. Returns @{ TimedOut; Output }.
+    param(
+        [Parameter(Mandatory)][string] $FilePath,
+        [Parameter(Mandatory)][string] $Url,
+        [Parameter(Mandatory)][string] $ProfileDir,
+        [Parameter(Mandatory)][int] $Seconds
+    )
+    $debugPort = Get-FreePort
+    $process = Start-Process -FilePath $FilePath -PassThru -WindowStyle Hidden -ArgumentList @(
+        '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+        "--user-data-dir=`"$ProfileDir`"", "--remote-debugging-port=$debugPort", $Url
+    )
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    $socket = $null
+    $text = ''
+    try {
+        while (-not $socket -and (Get-Date) -lt $deadline) {
+            try {
+                $targets = Invoke-RestMethod -Uri "http://127.0.0.1:$debugPort/json/list" -TimeoutSec 2
+                $target = @($targets) | Where-Object { $_.type -eq 'page' -and $_.url -eq $Url } | Select-Object -First 1
+                if ($target) {
+                    $socket = [System.Net.WebSockets.ClientWebSocket]::new()
+                    $socket.ConnectAsync([uri]$target.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait()
+                }
+            } catch [System.Net.Http.HttpRequestException] {
+                $socket = $null
+            }
+            if (-not $socket) { Start-Sleep -Milliseconds 200 }
+        }
+        $buffer = [byte[]]::new(1048576)
+        $id = 0
+        while ($socket -and (Get-Date) -lt $deadline) {
+            $id++
+            $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{
+                    expression = "(document.getElementById('results') || {}).textContent || ''"; returnByValue = $true } } |
+                ConvertTo-Json -Compress -Depth 4
+            $bytes = [Text.Encoding]::UTF8.GetBytes($request)
+            $socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, [Threading.CancellationToken]::None).Wait()
+            $reply = $null
+            while (-not $reply -or $reply.id -ne $id) {
+                $message = [IO.MemoryStream]::new()
+                do {
+                    $received = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), [Threading.CancellationToken]::None).Result
+                    $message.Write($buffer, 0, $received.Count)
+                } while (-not $received.EndOfMessage)
+                $reply = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
+            }
+            $text = [string]$reply.result.result.value
+            if ($text -match 'SMOKE: (PASS|FAIL)') { return @{ TimedOut = $false; Output = $text } }
+            Start-Sleep -Milliseconds 200
+        }
+        return @{ TimedOut = $true; Output = $text }
+    }
+    finally {
+        if ($socket) { $socket.Dispose() }
+        if (-not $process.HasExited) {
+            $process.Kill($true)
+            $process.WaitForExit(10000) | Out-Null
+        }
+    }
+}
+
 if ($SelfTest) {
     $failures = 0
     $cases = 0
@@ -161,6 +268,11 @@ if ($SelfTest) {
         Set-Content -LiteralPath $noDeclaration -Value '<script type="module" src="page.js"></script>' -Encoding utf8
         Set-Content -LiteralPath (Join-Path $scratch 'page.js') -Value "document.title = 'x';" -Encoding utf8
         Test-Case 'declared count: module without a declaration' ($null -eq (Get-DeclaredCheckCount -PageFile $noDeclaration)) 'a count was read'
+        Test-Case 'clock: a module without smokeClock runs on the virtual clock' ((Get-SmokeClock -PageFile $noDeclaration) -eq 'virtual') 'not virtual'
+        $realPage = Join-Path $scratch 'real.html'
+        Set-Content -LiteralPath $realPage -Value '<script type="module" src="real.js"></script>' -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $scratch 'real.js') -Value "const smokeClock = 'real';" -Encoding utf8
+        Test-Case "clock: a module declaring smokeClock 'real' runs on the real clock" ((Get-SmokeClock -PageFile $realPage) -eq 'real') 'not real'
 
         $pwsh = (Get-Process -Id $PID).Path
         $started = Get-Date
@@ -206,23 +318,20 @@ if ($null -eq $declaredChecks -or $declaredChecks -le 0) {
     exit 2
 }
 
-$browsers = @(
-    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-    "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
-    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-)
-$browser = $browsers | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-if (-not $browser) {
-    Write-Host 'SMOKE: CANNOT VERIFY (neither Chrome nor Edge was found in the Program Files paths)'
+$browserPath = Resolve-Browser -Choice $Browser
+if (-not $browserPath) {
+    Write-Host "SMOKE: CANNOT VERIFY (no browser for -Browser $Browser was found in the Program Files paths)"
+    exit 2
+}
+# Measured 2026-11-19: Edge's --dump-dom writes nothing to a redirected stdout, so a virtual-clock
+# page can only be judged in Chrome; a real-clock page reads its verdict over DevTools in either.
+if ((Split-Path -Leaf $browserPath) -eq 'msedge.exe' -and (Get-SmokeClock -PageFile $pagePath) -ne 'real') {
+    Write-Host "SMOKE: CANNOT VERIFY (Edge gives no --dump-dom output to this script; run $Page with -Browser Chrome)"
     exit 2
 }
 
 if ($Port -le 0) {
-    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    $Port = ($listener.LocalEndpoint).Port
-    $listener.Stop()
+    $Port = Get-FreePort
 }
 
 $server = Start-Process -FilePath 'py' `
@@ -249,12 +358,16 @@ try {
     }
 
     $url = "http://127.0.0.1:$Port/$($Page -replace '\\', '/')"
-    $run = Invoke-BoundedProcess -FilePath $browser -Seconds $TimeoutSeconds -OutputFile (Join-Path ([IO.Path]::GetTempPath()) "fms-web-smoke-$PID.dom") -ArgumentList @(
-        '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-        "--user-data-dir=`"$profileDir`"",
-        "--virtual-time-budget=$VirtualTimeBudgetMs",
-        '--dump-dom', $url
-    )
+    if ((Get-SmokeClock -PageFile $pagePath) -eq 'real') {
+        $run = Invoke-LiveRun -FilePath $browserPath -Url $url -ProfileDir $profileDir -Seconds $TimeoutSeconds
+    } else {
+        $run = Invoke-BoundedProcess -FilePath $browserPath -Seconds $TimeoutSeconds -OutputFile (Join-Path ([IO.Path]::GetTempPath()) "fms-web-smoke-$PID.dom") -ArgumentList @(
+            '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+            "--user-data-dir=`"$profileDir`"",
+            "--virtual-time-budget=$VirtualTimeBudgetMs",
+            '--dump-dom', $url
+        )
+    }
     if ($run.TimedOut) {
         Write-Host "SMOKE: CANNOT VERIFY (the browser did not finish within $TimeoutSeconds s and was stopped: $url)"
         exit 2
@@ -262,7 +375,7 @@ try {
 
     $verdict = Get-SmokeVerdict -Dom $run.Output -Declared $declaredChecks
     if ($verdict.Code -eq 0) {
-        Write-Host "$($verdict.Line) ($browser, $url)"
+        Write-Host "$($verdict.Line) ($browserPath, $url)"
     } else {
         Write-Host "$($verdict.Line) ($url)"
     }

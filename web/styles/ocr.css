@@ -1,0 +1,91 @@
+.ocr-workspace, .ocr-output, .ocr-viewer-controls, .ocr-transcript, .ocr-settings, .ocr-confirm {
+  display: grid;
+  gap: var(--group-gap);
+}
+
+.ocr-card, .ocr-pack {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  padding: var(--gap) var(--padding-inline);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ocr-fields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--gap) var(--group-gap);
+  min-width: 0;
+}
+
+.ocr-field {
+  display: grid;
+  justify-items: start;
+  gap: calc(var(--gap) / 2);
+  max-width: 100%;
+}
+
+.ocr-field input, .ocr-field select {
+  max-width: 100%;
+}
+
+.ocr-field input[type='number'] {
+  width: 5rem;
+}
+
+/* Wide screens keep the crop and language fields beside the preview; narrow ones wrap them below it. */
+.ocr-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--group-gap);
+}
+
+.ocr-settings {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+/* The preview box hugs the image, so the percent crop frame lands on the image itself. */
+.ocr-crop-preview {
+  position: relative;
+  flex: 0 1 auto;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.ocr-crop-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+}
+
+.ocr-crop-frame {
+  position: absolute;
+  outline: 2px dashed currentColor;
+  pointer-events: none;
+}
+
+.ocr-overlay {
+  pointer-events: none;
+}
+
+.ocr-card pre, .ocr-pack-source {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ocr-pack-list {
+  display: grid;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ocr-workspace [hidden], .ocr-viewer-controls[hidden], .ocr-overlay[hidden], .ocr-transcript[hidden] {
+  display: none;
+}

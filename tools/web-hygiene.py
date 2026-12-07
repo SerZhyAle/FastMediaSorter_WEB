@@ -6,7 +6,8 @@ ours to restyle) and reports each line that breaks one of the rules of .claude/r
 
   H01 empty-catch    an empty `catch {}` or `.catch(() => {})`
   H02 console        a console.* call outside the one logging module web/data/log.js, other than a
-                     ticket probe in the probe form `console.debug("Sxxxx: ..")`
+                     ticket probe in the probe form `console.debug("FMSWEB-xxxx: ..")` (a probe
+                     of a closed-era ticket keeps its old `Sxxxx` id and is read the same way)
   H03 colour         a hex, rgb() or hsl() colour outside the token stylesheet web/styles/palette.css,
                      or inside a style= attribute; a fixed colour over a surface that paints its own
                      colour is allowed when the line or the line above carries the comment `fixed-colour:`
@@ -16,7 +17,7 @@ ours to restyle) and reports each line that breaks one of the rules of .claude/r
                      insertAdjacentHTML, document.write, a remote <script src> or a remote import
   H07 upward-import  an import pointing up the layers web/ui -> web/app -> web/data (or at web/main.js)
   H08 size           a module past the size ceiling (1500 lines)
-  H09 probe          release scope only (--release): any ticket probe `console.debug("Sxxxx:`;
+  H09 probe          release scope only (--release): any ticket probe `console.debug("FMSWEB-xxxx:` or `console.debug("Sxxxx:`;
                      no build step strips it from the served files
 
 The baseline is zero: there is no allow-list file, every finding fails.
@@ -54,8 +55,8 @@ ROOT_MODULE_RANK = 4
 RE_EMPTY_CATCH = re.compile(r'\bcatch\s*(\([^)]*\))?\s*\{\s*\}')
 RE_EMPTY_PROMISE_CATCH = re.compile(r'\.catch\(\s*(\(\s*\w*\s*\)|\w+)\s*=>\s*(\{\s*\}|undefined|null|void 0)\s*\)')
 RE_CONSOLE = re.compile(r'\bconsole\.(\w+)\s*\(')
-RE_PROBE = re.compile(r'console\.debug\(\s*"S\d{4}:')
-RE_PROBE_LINE = re.compile(r'^\s*console\.debug\(\s*"S\d{4}:[^"]*"\s*\)\s*;?\s*$')
+RE_PROBE = re.compile(r'console\.debug\(\s*"(?:FMSWEB-|S)\d{4}:')
+RE_PROBE_LINE = re.compile(r'^\s*console\.debug\(\s*"(?:FMSWEB-|S)\d{4}:[^"]*"\s*\)\s*;?\s*$')
 RE_COLOUR = re.compile(r'#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\s*\(')
 RE_JS_COLOUR_LITERAL = re.compile(r"""(['"`])(#[0-9a-fA-F]{3,8}|(rgba?|hsla?)\s*\([^'"`]*\))\1""")
 RE_STYLE_ATTR = re.compile(r"""\bstyle\s*=\s*(["'])(.*?)\1""")
@@ -70,6 +71,15 @@ RE_UNSAFE = [
     (re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?(https?:)?//""", re.IGNORECASE), 'remote <script src>'),
     (re.compile(r"""\bimport\s*(\(\s*|[^'"();]*\bfrom\s*)?["'](https?:)?//"""), 'remote import'),
 ]
+# Owner exception (2026-12-03, FMSWEB-0103): dynamic load of these two Google Picker scripts on explicit Google Drive action only.
+GOOGLE_PICKER_SCRIPTS = frozenset({
+    'https://apis.google.com/js/api.js',
+    'https://accounts.google.com/gsi/client',
+})
+RE_DYNAMIC_SCRIPT_SRC = re.compile(
+    r"""(?:\.src\s*=|\.setAttribute\(\s*['"]src['"]\s*,)\s*['"]((?P<url>(?:https?:)?//[^'"]+))['"]""",
+    re.IGNORECASE,
+)
 RE_HTML_ASSIGN = re.compile(r'\.(innerHTML|outerHTML)\s*\+?=\s*(?P<rhs>.*)$')
 RE_PLAIN_LITERAL = re.compile(r"""^(['"])[^'"\\$]*\1\s*;?\s*$""")
 RE_IMPORT = re.compile(r"""(?:\bimport\s*(?:[^'"();]*?\bfrom\s*)?|\bexport\s+[^'";]*?\bfrom\s*|\bimport\s*\(\s*)["'](?P<spec>\.{1,2}/[^'"]+)["']""")
@@ -153,6 +163,9 @@ def scan_file(path: Path, root: Path, release: bool, findings: list[str]) -> Non
         for pattern, label in RE_UNSAFE:
             if pattern.search(line):
                 add(index, 'H06', f'unsafe: {label}')
+        for dyn in RE_DYNAMIC_SCRIPT_SRC.finditer(line):
+            if dyn.group('url') not in GOOGLE_PICKER_SCRIPTS:
+                add(index, 'H06', 'unsafe: remote script src')
         assign = RE_HTML_ASSIGN.search(line)
         if assign and not RE_PLAIN_LITERAL.match(assign.group('rhs').strip()):
             add(index, 'H06', f'unsafe: {assign.group(1)} with a non-literal')
@@ -213,6 +226,8 @@ SELF_TEST_CASES = [
     ('H02 console inside the log module', {'web/data/log.js': "console.info('x');\n"}, False, 0, None),
     ('H02 probe in the probe form', {'web/app/a.js': '  console.debug("S0001: entered")\n'}, False, 0, None),
     ('H02 probe not alone', {'web/app/a.js': 'x(); console.debug("S0001: entered");\n'}, False, 1, 'H02'),
+    ('H02 probe in the FMSWEB form', {'web/app/a.js': '  console.debug("FMSWEB-0001: entered")\n'}, False, 0, None),
+    ('H02 FMSWEB probe not alone', {'web/app/a.js': 'x(); console.debug("FMSWEB-0001: entered");\n'}, False, 1, 'H02'),
     ('H03 hex outside the palette', {'web/styles/a.css': '.a { color: #fff; }\n'}, False, 1, 'H03'),
     ('H03 hex in the palette', {'web/styles/palette.css': ':root { --a: #fff; }\n'}, False, 0, None),
     ('H03 id selector is not a colour', {'web/styles/a.css': '#add { color: var(--a); }\n'}, False, 0, None),
@@ -229,6 +244,10 @@ SELF_TEST_CASES = [
     ('H06 innerHTML template', {'web/ui/a.js': 'el.innerHTML = `<b>${text}</b>`;\n'}, False, 1, 'H06'),
     ('H06 innerHTML literal', {'web/ui/a.js': "el.innerHTML = '';\n"}, False, 0, None),
     ('H06 remote script', {'web/index.html': '<script src="https://cdn.example/x.js"></script>\n'}, False, 1, 'H06'),
+    ('H06 dynamic remote script', {'web/data/a.js': "el.src = 'https://cdn.example/x.js';\n"}, False, 1, 'H06'),
+    ('H06 dynamic Google Picker scripts allowed', {
+        'web/data/a.js': "s1.src = 'https://apis.google.com/js/api.js';\ns2.src = 'https://accounts.google.com/gsi/client';\n",
+    }, False, 0, None),
     ('H06 remote import', {'web/app/a.js': "import x from 'https://cdn.example/x.js';\n"}, False, 1, 'H06'),
     ('H07 data imports app', {'web/data/a.js': "import { b } from '../app/b.js';\n",
                               'web/app/b.js': 'export const b = 1;\n'}, False, 1, 'H07'),
@@ -241,6 +260,7 @@ SELF_TEST_CASES = [
     ('H08 past the ceiling', {'web/app/a.js': 'x;\n' * (SIZE_CEILING + 1)}, False, 1, 'H08'),
     ('H08 at the ceiling', {'web/app/a.js': 'x;\n' * SIZE_CEILING}, False, 0, None),
     ('H09 probe in release scope', {'web/app/a.js': '  console.debug("S0001: entered")\n'}, True, 1, 'H09'),
+    ('H09 FMSWEB probe in release scope', {'web/app/a.js': '  console.debug("FMSWEB-0001: entered")\n'}, True, 1, 'H09'),
     ('vendor is not scanned', {'web/vendor/x/a.js': 'eval(code);\n', 'web/app/a.js': 'export const a = 1;\n'}, False, 0, None),
 ]
 

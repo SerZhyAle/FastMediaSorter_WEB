@@ -1,0 +1,5 @@
+jxl-rs-polyfill 0.2.0 (jxl_wasm.js, jxl_wasm_bg.wasm)
+Source: https://github.com/hjanuschka/jxl-rs-polyfill (npm package jxl-rs-polyfill@0.2.0), wrapping jxl-rs (https://github.com/libjxl/jxl-rs)
+License: BSD 3-Clause License with patent grant from libjxl/jxl-rs (see LICENSE in this directory)
+
+Used locally in the browser as a still-image JPEG XL fallback when native decoding is unavailable.

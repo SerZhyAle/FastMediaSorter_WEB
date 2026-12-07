@@ -78,6 +78,15 @@ FAMILY_ROWS = [
         "https://serzhyale.github.io/StreamsPlayer/",
     ),
     (
+        "StreamsPlayer",
+        {
+            "en": "Android and Wear OS stream player",
+            "ru": "Плеер потоков для Android и Wear OS",
+            "uk": "Плеєр потоків для Android і Wear OS",
+        },
+        "https://serzhyale.github.io/StreamsPlayer_Android/",
+    ),
+    (
         "OneClickRunner",
         {
             "en": "Windows tray launcher",
@@ -94,6 +103,33 @@ FAMILY_ROWS = [
             "uk": "Методологія розробки з ШІ",
         },
         "https://serzhyale.github.io/universal-agent-kit/",
+    ),
+    (
+        "DeviceInfo",
+        {
+            "en": "Android and Wear OS device information",
+            "ru": "Информация об устройстве для Android и Wear OS",
+            "uk": "Інформація про пристрій для Android і Wear OS",
+        },
+        "https://serzhyale.github.io/DeviceInfo_Android/",
+    ),
+    (
+        "Tourist",
+        {
+            "en": "Android and Wear OS hiking kit",
+            "ru": "Туристический набор для Android и Wear OS",
+            "uk": "Туристичний набір для Android і Wear OS",
+        },
+        "https://serzhyale.github.io/Tourist_Android/",
+    ),
+    (
+        "Filler",
+        {
+            "en": "Android and Wear OS storage filler",
+            "ru": "Заполнение хранилища для Android и Wear OS",
+            "uk": "Заповнення сховища для Android і Wear OS",
+        },
+        "https://serzhyale.github.io/Filler_Android/",
     ),
     (
         "SZA (hub)",
@@ -117,8 +153,8 @@ COMMON = {
         "guide_nav": "Guide",
         "privacy_nav": "Privacy",
         "support_nav": "Support",
-        "theme_btn": "Theme",
-        "theme_aria": "Switch theme",
+        "theme_light": "Switch to light theme",
+        "theme_dark": "Switch to dark theme",
         "get_btn": "Get started",
         "lang_label": "Language",
         "more_tools": "More tools by SZA",
@@ -138,8 +174,8 @@ COMMON = {
         "guide_nav": "Руководство",
         "privacy_nav": "Приватность",
         "support_nav": "Поддержка",
-        "theme_btn": "Тема",
-        "theme_aria": "Переключить тему",
+        "theme_light": "Включить светлую тему",
+        "theme_dark": "Включить тёмную тему",
         "get_btn": "Начать",
         "lang_label": "Язык",
         "more_tools": "Другие программы SZA",
@@ -159,8 +195,8 @@ COMMON = {
         "guide_nav": "Посібник",
         "privacy_nav": "Приватність",
         "support_nav": "Підтримка",
-        "theme_btn": "Тема",
-        "theme_aria": "Перемкнути тему",
+        "theme_light": "Увімкнути світлу тему",
+        "theme_dark": "Увімкнути темну тему",
         "get_btn": "Почати",
         "lang_label": "Мова",
         "more_tools": "Інші програми SZA",
@@ -274,9 +310,13 @@ def render_head(locale: str, page: str, title: str, description: str) -> str:
 <meta property="og:image:alt" content="{html.escape(title)}">
 <meta name="twitter:card" content="summary_large_image">
 {json_ld_block(locale, page, title, description)}
-<link rel="icon" href="{rel}assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="{rel}assets/icon.svg">
+<link rel="icon" href="{rel}assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="{rel}assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="{rel}assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="{rel}assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="{rel}assets/pinned-tab.svg" color="#0E66CC">
 {pre_paint_script(locale, page)}
+<link rel="stylesheet" href="{rel}styles/fonts.css">
 <link rel="stylesheet" href="{rel}styles/sza-kit.css">
 <style>
   body{{padding-bottom:4rem}}
@@ -291,6 +331,8 @@ def render_head(locale: str, page: str, title: str, description: str) -> str:
   th,td{{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}}
   th{{color:var(--text-2);font-family:var(--font-heading)}}
   .inline-mark{{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}}
+  .product-icon{{color-scheme:dark}}
+  html[data-theme="light"] .product-icon{{color-scheme:light}}
   .footer-meta{{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}}
   .footer-meta a{{color:inherit}}
 </style>
@@ -310,7 +352,7 @@ def render_header(locale: str, page: str, is_landing: bool) -> str:
   <div class="seg" role="group" aria-label="{html.escape(c['lang_label'])}">
     <a href="{ru_href}" data-set-lang="ru" aria-pressed="{'true' if locale == 'ru' else 'false'}">RU</a><a href="{en_href}" data-set-lang="en" aria-pressed="{'true' if locale == 'en' else 'false'}">EN</a><a href="{uk_href}" data-set-lang="ua" aria-pressed="{'true' if locale == 'uk' else 'false'}">UA</a>
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" aria-label="{html.escape(c['theme_aria'])}"><span class="gi gi-theme" aria-hidden="true"></span><span>{html.escape(c['theme_btn'])}</span></button>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="{html.escape(c['theme_light'])}" title="{html.escape(c['theme_light'])}"><span class="gi gi-theme" aria-hidden="true"></span></button>
   {cta}
 </header>"""
 
@@ -349,9 +391,15 @@ def render_footer(locale: str, is_landing: bool) -> str:
     a.addEventListener('click',function(){{try{{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}}catch(e){{}}}});
   }});
   var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){{
+    var label=h.getAttribute('data-theme')==='light'?{json.dumps(c['theme_dark'], ensure_ascii=True)}:{json.dumps(c['theme_light'], ensure_ascii=True)};
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }}
+  if(tb)syncThemeLabel();
   if(tb)tb.addEventListener('click',function(){{
     var n=h.getAttribute('data-theme')==='light'?'dark':'light';
     h.setAttribute('data-theme',n);
+    syncThemeLabel();
     try{{localStorage.setItem('sza-theme',n)}}catch(e){{}}
   }});
   var tt=document.getElementById('toTop');
@@ -370,10 +418,12 @@ LANDING_COPY = {
         "lead": "FastMediaSorter for Web brings browsing, playback, quick folder sorting and Media Exchange Server access to your browser on systems where the native programs do not run.",
         "audience": "Built for macOS, Linux, ChromeOS, iOS, iPadOS and anyone who cannot install a native program.",
         "cards": [
-            ("Browse and play local media", "Open a local folder in your browser to view photos and animated images, play video and audio, and run a slideshow with Screen Wake Lock."),
+            ("Browse and play local media", "Open a local folder to view photos, play video and audio, and run a slideshow with music from a separate folder."),
             ("Sort into destination folders", "Assign up to ten destination folders and press 1 to 9 or 0 to move the open file and advance to the next one. Same-name files are never overwritten.", "Moving files to destination folders works in Chrome and Edge on desktop; in other browsers the control stays visible and disabled with the reason beside it."),
             ("Exchange account and clipboard", "Join your account as one more device on a Media Exchange Server: register from an invitation link, view devices and folders, receive broadcasts and share the clipboard."),
+            ("External control", "Send commands offered by a device on your account. Confirm before sending data-changing, power or terminal commands."),
             ("Server administration and diagnostics", "Run Media Exchange Server administration from the browser and export a local diagnostic ZIP report on request with no file names, passwords or keys."),
+            ("Read and translate text in pictures", "Press T on a picture to read its text and lay the translation over it in the picture's own colours, or turn a photo or screenshot into text and save it as .txt. Recognition and translation run on your device.", "English, Russian and Ukrainian language packs download when you ask; the privacy page names their hosts."),
         ],
         "get_h2": "Get started",
         "get_steps": [
@@ -387,7 +437,7 @@ LANDING_COPY = {
         "g1_title": "Local media, sorting and slideshow",
         "g1_body": "<p>Open any folder of images, animated images, video or audio directly in the browser. Run a timed slideshow while keeping the screen awake where Wake Lock is supported.</p><p>In Chrome and Edge on desktop, select up to ten destination folders and sort files with keys <code>1</code> to <code>9</code> and <code>0</code>.</p>",
         "g2_title": "Exchange account and Media Exchange Server",
-        "g2_body": f'<p>The browser speaks the shared <code>DEVICE-EXCHANGE</code> protocol. Your device private key never leaves the browser, and sealed content cannot be read by the server. Connecting an exchange account is distinct from installing the Windows program\'s local SFTP folder sharing: the account lives on a Media Exchange Server that its owner runs, the browser has no SFTP of its own, and no Windows installation is required to use this web app.</p><p>Read more on the shared <a href="{PORTAL_URL}">Media exchange between your devices</a> portal and the <a href="{SERVER_PAGE_URL}"><img class="inline-mark" src="assets/exchange-mark-small.svg" width="20" height="20" alt="Media Exchange Server">Media Exchange Server</a> page.</p>',
+        "g2_body": f'<p>The browser speaks the shared <code>DEVICE-EXCHANGE</code> protocol. Your device private key never leaves the browser, and sealed content cannot be read by the server. Connecting an exchange account is distinct from installing the Windows program\'s local SFTP folder sharing: the account lives on a Media Exchange Server that its owner runs, the browser has no SFTP of its own, and no Windows installation is required to use this web app.</p><p>Read more on the shared <a href="{PORTAL_URL}">Media exchange between your devices</a> portal and the <a href="{SERVER_PAGE_URL}"><img class="inline-mark" src="assets/exchange-mark-small.svg" width="20" height="20" alt="">Media Exchange Server</a> page.</p>',
         "g3_title": "Browser support floor",
         "g3_headers": ("Engine / Browser", "Browse & view", "Play audio & video", "Sort to folders (1-9, 0)", "Exchange & admin"),
         "g3_rows": [
@@ -408,10 +458,12 @@ LANDING_COPY = {
         "lead": "FastMediaSorter for Web приносит просмотр, воспроизведение, быструю сортировку по папкам и доступ к Media Exchange Server в браузер для систем, где не работают нативные программы.",
         "audience": "Для macOS, Linux, ChromeOS, iOS, iPadOS и всех, кто не может установить нативную программу.",
         "cards": [
-            ("Просмотр и воспроизведение локальных медиа", "Откройте локальную папку в браузере, чтобы смотреть фото и анимацию, воспроизводить видео и аудио и запускать слайд-шоу с удержанием экрана."),
+            ("Просмотр и воспроизведение локальных медиа", "Откройте локальную папку, чтобы смотреть фото, воспроизводить видео и аудио и запускать слайд-шоу с музыкой из отдельной папки."),
             ("Сортировка по папкам назначения", "Выберите до десяти папок назначения и нажимайте 1-9 или 0, чтобы переместить открытый файл и перейти к следующему. Файлы с тем же именем не перезаписываются.", "Перемещение файлов в папки назначения работает в Chrome и Edge на компьютере; в остальных браузерах элемент остаётся видимым и отключённым с указанием причины."),
             ("Учётная запись обмена и буфер", "Подключите браузер как ещё одно устройство к Media Exchange Server: регистрируйтесь по приглашению, смотрите устройства и папки, принимайте трансляции и используйте общий буфер."),
+            ("Внешнее управление", "Отправляйте команды, доступные на устройстве вашего аккаунта. Подтвердите отправку команд изменения данных, питания или терминала."),
             ("Администрирование сервера и диагностика", "Управляйте сервером Media Exchange Server из браузера и сохраняйте локальный ZIP-отчёт диагностики без имён файлов, паролей и ключей."),
+            ("Распознавание и перевод текста на изображениях", "Нажмите T на изображении, чтобы прочитать текст и наложить перевод поверх него в цветах самого изображения, или превратите фото либо снимок экрана в текст и сохраните его в .txt. Распознавание и перевод выполняются на вашем устройстве.", "Языковые пакеты для английского, русского и украинского загружаются по вашему запросу; их адреса названы на странице приватности."),
         ],
         "get_h2": "Начало работы",
         "get_steps": [
@@ -425,7 +477,7 @@ LANDING_COPY = {
         "g1_title": "Локальные медиа, сортировка и слайд-шоу",
         "g1_body": "<p>Открывайте папки с изображениями, анимацией, видео и аудио прямо в браузере. Запускайте слайд-шоу с удержанием экрана там, где поддерживается Wake Lock.</p><p>В Chrome и Edge на компьютере выберите до десяти папок назначения и сортируйте файлы клавишами <code>1</code>-<code>9</code> и <code>0</code>.</p>",
         "g2_title": "Учётная запись обмена и Media Exchange Server",
-        "g2_body": f'<p>Браузер работает по общему протоколу <code>DEVICE-EXCHANGE</code>. Закрытый ключ устройства никогда не покидает браузер, а сервер не может прочитать зашифрованное содержимое. Подключение учётной записи обмена - не то же самое, что локальная раздача папок по SFTP в программе для Windows: учётная запись живет на Media Exchange Server, который держит его владелец, у браузера нет своего SFTP, и для работы этого веб-приложения не нужна никакая установка на Windows.</p><p>Подробнее на общем портале <a href="{PORTAL_URL}">Обмен медиа между устройствами</a> и странице <a href="{SERVER_PAGE_URL}"><img class="inline-mark" src="../assets/exchange-mark-small.svg" width="20" height="20" alt="Media Exchange Server">Media Exchange Server</a>.</p>',
+        "g2_body": f'<p>Браузер работает по общему протоколу <code>DEVICE-EXCHANGE</code>. Закрытый ключ устройства никогда не покидает браузер, а сервер не может прочитать зашифрованное содержимое. Подключение учётной записи обмена - не то же самое, что локальная раздача папок по SFTP в программе для Windows: учётная запись живет на Media Exchange Server, который держит его владелец, у браузера нет своего SFTP, и для работы этого веб-приложения не нужна никакая установка на Windows.</p><p>Подробнее на общем портале <a href="{PORTAL_URL}">Обмен медиа между устройствами</a> и странице <a href="{SERVER_PAGE_URL}"><img class="inline-mark" src="../assets/exchange-mark-small.svg" width="20" height="20" alt="">Media Exchange Server</a>.</p>',
         "g3_title": "Поддерживаемые браузеры",
         "g3_headers": ("Движок / Браузер", "Просмотр", "Аудио и видео", "Сортировка в папки (1-9, 0)", "Обмен и админ"),
         "g3_rows": [
@@ -446,10 +498,12 @@ LANDING_COPY = {
         "lead": "FastMediaSorter for Web приносить перегляд, відтворення, швидке сортування за теками та доступ до Media Exchange Server у браузер для систем, де не працюють нативні програми.",
         "audience": "Для macOS, Linux, ChromeOS, iOS, iPadOS та всіх, хто не може встановити нативну програму.",
         "cards": [
-            ("Перегляд і відтворення локальних медіа", "Відкрийте локальну теку в браузері, щоб переглядати фото й анімацію, відтворювати відео та аудіо й запускати слайд-шоу з утриманням екрана."),
+            ("Перегляд і відтворення локальних медіа", "Відкрийте локальну теку, щоб переглядати фото, відтворювати відео й аудіо та запускати слайдшоу з музикою з окремої теки."),
             ("Сортування за теками призначення", "Виберіть до десяти тек призначення і натискайте 1-9 або 0, щоб перемістити відкритий файл і перейти до наступного. Файли з тим самим іменем не перезаписуються.", "Переміщення файлів до тек призначення працює в Chrome та Edge на комп'ютері; в інших браузерах елемент лишається видимим і вимкненим із зазначенням причини."),
             ("Обліковий запис обміну та буфер", "Під'єднайте браузер як ще один пристрій до Media Exchange Server: реєструйтеся за запрошенням, переглядайте пристрої й теки, приймайте трансляції та користуйтеся спільним буфером."),
+            ("Зовнішнє керування", "Надсилайте команди, доступні на пристрої вашого акаунта. Підтвердьте надсилання команд зміни даних, живлення чи термінала."),
             ("Адміністрування сервера та діагностика", "Керуйте сервером Media Exchange Server із браузера та зберігайте локальний ZIP-звіт діагностики без імен файлів, паролів і ключів."),
+            ("Розпізнавання та переклад тексту на зображеннях", "Натисніть T на зображенні, щоб прочитати текст і накласти переклад поверх нього в кольорах самого зображення, або перетворіть фото чи знімок екрана на текст і збережіть його у .txt. Розпізнавання та переклад виконуються на вашому пристрої.", "Мовні пакети для англійської, російської та української завантажуються на ваш запит; їхні адреси названо на сторінці приватності."),
         ],
         "get_h2": "Початок роботи",
         "get_steps": [
@@ -463,7 +517,7 @@ LANDING_COPY = {
         "g1_title": "Локальні медіа, сортування та слайд-шоу",
         "g1_body": "<p>Відкривайте теки із зображеннями, анімацією, відео та аудіо безпосередньо в браузері. Запускайте слайд-шоу з утриманням екрана там, де підтримується Wake Lock.</p><p>У Chrome та Edge на комп'ютері виберіть до десяти тек призначення та сортуйте файли клавішами <code>1</code>-<code>9</code> і <code>0</code>.</p>",
         "g2_title": "Обліковий запис обміну та Media Exchange Server",
-        "g2_body": f'<p>Браузер працює за спільним протоколом <code>DEVICE-EXCHANGE</code>. Закритий ключ пристрою ніколи не залишає браузер, а сервер не може прочитати зашифрований вміст. Під&#x27;єднання облікового запису обміну - не те саме, що локальна роздача тек через SFTP у програмі для Windows: обліковий запис живе на Media Exchange Server, який тримає його власник, у браузера немає власного SFTP, і для роботи цього вебзастосунку не потрібна жодна установка на Windows.</p><p>Докладніше на спільному порталі <a href="{PORTAL_URL}">Обмін медіа між пристроями</a> та сторінці <a href="{SERVER_PAGE_URL}"><img class="inline-mark" src="../assets/exchange-mark-small.svg" width="20" height="20" alt="Media Exchange Server">Media Exchange Server</a>.</p>',
+        "g2_body": f'<p>Браузер працює за спільним протоколом <code>DEVICE-EXCHANGE</code>. Закритий ключ пристрою ніколи не залишає браузер, а сервер не може прочитати зашифрований вміст. Під&#x27;єднання облікового запису обміну - не те саме, що локальна роздача тек через SFTP у програмі для Windows: обліковий запис живе на Media Exchange Server, який тримає його власник, у браузера немає власного SFTP, і для роботи цього вебзастосунку не потрібна жодна установка на Windows.</p><p>Докладніше на спільному порталі <a href="{PORTAL_URL}">Обмін медіа між пристроями</a> та сторінці <a href="{SERVER_PAGE_URL}"><img class="inline-mark" src="../assets/exchange-mark-small.svg" width="20" height="20" alt="">Media Exchange Server</a>.</p>',
         "g3_title": "Підтримувані браузери",
         "g3_headers": ("Рушій / Браузер", "Перегляд", "Аудіо та відео", "Сортування в теки (1-9, 0)", "Обмін і адмін"),
         "g3_rows": [
@@ -573,15 +627,19 @@ CHILD_COPY = {
             "intro": "FastMediaSorter for Web runs locally in your browser with no telemetry, no analytics and no advertising.",
             "sections": [
                 ("Browser permissions", [
-                    "<strong>Read local folder</strong> (<code>showDirectoryPicker</code> read mode): requested only when you choose a folder to browse.",
+                    "<strong>Read local folder</strong> (<code>showDirectoryPicker</code> read mode): requested when you choose a folder to browse or play music, or restore access to a saved music folder. A supported browser stores the music folder handle in IndexedDB on this device.",
                     "<strong>Move to destination folders</strong> (<code>showDirectoryPicker</code> readwrite mode): requested on Chrome and Edge desktop only when you bind destination folders for sorting.",
                     "<strong>Clipboard</strong> (<code>navigator.clipboard.writeText</code>): used only when you press a copy button.",
                     "<strong>Screen Wake Lock</strong> (<code>navigator.wakeLock</code>): requested only while a slideshow is running.",
                     "<strong>Local storage</strong> (<code>localStorage</code>): stores your interface language, theme, preferences and destination folder list on this device.",
+                    "<strong>Secure containers and source PINs</strong> (IndexedDB and memory): suite-1 <code>.fd-sec</code> viewing, packing and unpacking run locally inside the browser; an optional tab-only viewing password lives only in tab memory and clears on refusal, idle timeout, reload or navigation. Optional saved-source PINs store salted PBKDF2-SHA-256 verifiers in local IndexedDB (<code>fms-web-source-pins</code>) and are excluded from logs, diagnostic reports and settings backups.",
+                    "<strong>Language packs</strong> (IndexedDB): the recognition and translation packs you download or import stay in local IndexedDB (<code>fms-web-ocr-packs</code>) until you remove them. Removing a pack keeps your files, results and language choices.",
                 ]),
                 ("Network addresses", [
                     "The product site and local media mode make no third-party network requests.",
                     "When you connect an exchange account, the browser communicates over HTTPS/WSS exclusively with the Media Exchange Server address you entered or opened from an invitation.",
+                    "In the Internet streams screen, an explicit catalog update downloads the STREAM-BANK archive from <code>raw.githubusercontent.com</code>, and user-initiated playback, live ICY metadata, playlist URL import and MP4 saving contact only the selected stream or playlist host and its required resources under browser CORS and TLS rules.",
+                    "On the OCR and translation screen, a language pack download you start fetches pinned model files from <code>raw.githubusercontent.com</code> (recognition, Tesseract <code>tessdata_fast</code> 4.1.0) or <code>firefox-settings-attachments.cdn.mozilla.net</code> (Mozilla translation models), or from a folder on the same site that you name, without cookies or a referrer, and checks each file against its SHA-256 digest before use. The host learns your connection address and the pack requested; pictures and recognized or translated text are processed on this device and never sent.",
                     "Your device private key stays inside the browser and is never sent to the server, logged or exported.",
                 ]),
                 ("Diagnostic report", [
@@ -596,15 +654,19 @@ CHILD_COPY = {
             "intro": "FastMediaSorter for Web работает локально в вашем браузере без телеметрии, аналитики и рекламы.",
             "sections": [
                 ("Разрешения браузера", [
-                    "<strong>Чтение локальной папки</strong> (<code>showDirectoryPicker</code>, режим чтения): запрашивается только при выборе папки для просмотра.",
+                    "<strong>Чтение локальной папки</strong> (<code>showDirectoryPicker</code>, режим чтения): запрашивается при выборе папки для просмотра или музыки либо восстановлении доступа к сохранённой папке с музыкой. Поддерживающий браузер сохраняет её дескриптор в IndexedDB на этом устройстве.",
                     "<strong>Перемещение в папки назначения</strong> (<code>showDirectoryPicker</code>, режим чтения и записи): запрашивается в Chrome и Edge на компьютере только при выборе папок сортировки.",
                     "<strong>Буфер обмена</strong> (<code>navigator.clipboard.writeText</code>): используется только при нажатии кнопки копирования.",
                     "<strong>Удержание экрана</strong> (<code>navigator.wakeLock</code>): запрашивается только во время работы слайд-шоу.",
                     "<strong>Локальное хранилище</strong> (<code>localStorage</code>): хранит язык интерфейса, тему, настройки и список папок назначения на этом устройстве.",
+                    "<strong>Защищённые контейнеры и PIN источников</strong> (IndexedDB и память): открытие, упаковка и распаковка <code>.fd-sec</code> (suite 1) выполняются локально в браузере; необязательный пароль вкладки хранится только в её памяти и сбрасывается при ошибке, тайм-ауте, перезагрузке или переходе. Для локального PIN сохранённой папки в IndexedDB (<code>fms-web-source-pins</code>) хранятся только солёные верификаторы PBKDF2-SHA-256, не попадающие в журналы, диагностику и резервные копии.",
+                    "<strong>Языковые пакеты</strong> (IndexedDB): загруженные или импортированные вами пакеты распознавания и перевода хранятся в локальной IndexedDB (<code>fms-web-ocr-packs</code>), пока вы их не удалите. Удаление пакета сохраняет ваши файлы, результаты и выбор языков.",
                 ]),
                 ("Сетевые адреса", [
                     "Страница продукта и режим локальных файлов не выполняют сторонних сетевых запросов.",
                     "При подключении учётной записи обмена браузер общается по HTTPS/WSS только с тем адресом Media Exchange Server, который вы ввели или открыли из приглашения.",
+                    "На экране «Интернет-потоки» явное обновление каталога загружает архив STREAM-BANK с <code>raw.githubusercontent.com</code>, а запускаемые пользователем воспроизведение, метаданные ICY, импорт плейлиста по URL и сохранение в MP4 обращаются только к выбранному источнику потока или плейлиста и его ресурсам по правилам CORS и TLS браузера.",
+                    "На экране «Распознавание и перевод» начатая вами загрузка языкового пакета получает закреплённые файлы моделей с <code>raw.githubusercontent.com</code> (распознавание, Tesseract <code>tessdata_fast</code> 4.1.0) или <code>firefox-settings-attachments.cdn.mozilla.net</code> (модели перевода Mozilla) либо из указанной вами папки на том же сайте, без cookie и без referrer, и проверяет каждый файл по его SHA-256 перед использованием. Источник узнаёт адрес вашего подключения и запрошенный пакет; изображения и распознанный или переведённый текст обрабатываются на этом устройстве и никуда не отправляются.",
                     "Закрытый ключ устройства остаётся в браузере и никогда не отправляется на сервер, не попадает в журнал и экспорт.",
                 ]),
                 ("Отчёт диагностики", [
@@ -619,15 +681,19 @@ CHILD_COPY = {
             "intro": "FastMediaSorter for Web працює локально у вашому браузері без телеметрії, аналітики та реклами.",
             "sections": [
                 ("Дозволи браузера", [
-                    "<strong>Читання локальної теки</strong> (<code>showDirectoryPicker</code>, режим читання): запитується лише під час вибору теки для перегляду.",
+                    "<strong>Читання локальної теки</strong> (<code>showDirectoryPicker</code>, режим читання): запитується під час вибору теки для перегляду чи музики або відновлення доступу до збереженої теки з музикою. Браузер із підтримкою зберігає її дескриптор в IndexedDB на цьому пристрої.",
                     "<strong>Переміщення до тек призначення</strong> (<code>showDirectoryPicker</code>, режим читання та запису): запитується в Chrome та Edge на комп'ютері лише під час вибору тек сортування.",
                     "<strong>Буфер обміну</strong> (<code>navigator.clipboard.writeText</code>): використовується лише після натискання кнопки копіювання.",
                     "<strong>Утримання екрана</strong> (<code>navigator.wakeLock</code>): запитується лише під час роботи слайд-шоу.",
                     "<strong>Локальне сховище</strong> (<code>localStorage</code>): зберігає мову інтерфейсу, тему, налаштування та список тек призначення на цьому пристрої.",
+                    "<strong>Захищені контейнери та PIN джерел</strong> (IndexedDB і пам’ять): відкриття, пакування та розпакування <code>.fd-sec</code> (suite 1) виконуються локально у браузері; необов’язковий пароль вкладки зберігається лише в її пам’яті та скидається за помилки, тайм-ауту, перезавантаження або переходу. Для локального PIN збереженої теки в IndexedDB (<code>fms-web-source-pins</code>) зберігаються лише солені верифікатори PBKDF2-SHA-256, які не потрапляють до журналів, діагностики й резервних копій.",
+                    "<strong>Мовні пакети</strong> (IndexedDB): завантажені або імпортовані вами пакети розпізнавання та перекладу зберігаються в локальній IndexedDB (<code>fms-web-ocr-packs</code>), доки ви їх не видалите. Видалення пакета зберігає ваші файли, результати та вибір мов.",
                 ]),
                 ("Мережеві адреси", [
                     "Сторінка продукту та режим локальних файлів не виконують сторонніх мережевих запитів.",
                     "Під час під'єднання облікового запису обміну браузер спілкується через HTTPS/WSS лише з тією адресою Media Exchange Server, яку ви ввели або відкрили із запрошення.",
+                    "На екрані «Інтернет-потоки» явне оновлення каталогу завантажує архів STREAM-BANK з <code>raw.githubusercontent.com</code>, а запущені користувачем відтворення, метадані ICY, імпорт списку за URL та збереження у MP4 звертаються лише до вибраного джерела потоку чи списку та його ресурсів за правилами CORS і TLS браузера.",
+                    "На екрані «Розпізнавання та переклад» розпочате вами завантаження мовного пакета отримує закріплені файли моделей з <code>raw.githubusercontent.com</code> (розпізнавання, Tesseract <code>tessdata_fast</code> 4.1.0) або <code>firefox-settings-attachments.cdn.mozilla.net</code> (моделі перекладу Mozilla) чи з указаної вами теки на тому самому сайті, без cookie та без referrer, і перевіряє кожен файл за його SHA-256 перед використанням. Джерело дізнається адресу вашого під'єднання та запитаний пакет; зображення та розпізнаний чи перекладений текст обробляються на цьому пристрої й нікуди не надсилаються.",
                     "Закритий ключ пристрою залишається в браузері й ніколи не надсилається на сервер, не потрапляє до журналу та експорту.",
                 ]),
                 ("Звіт діагностики", [
@@ -639,13 +705,14 @@ CHILD_COPY = {
     "guide.html": {
         "en": {
             "title": "Quick-start guide - FastMediaSorter for Web",
-            "desc": "How to open folders, sort media with number keys and connect to a Media Exchange Server.",
+            "desc": "How to open folders, sort media with number keys, read and translate text in pictures and connect to a Media Exchange Server.",
             "h1": "Quick-start guide",
-            "intro": "Start with local files or connect to your Media Exchange Server in three steps.",
+            "intro": "Start with local files or connect to your Media Exchange Server, then read and translate text in your pictures.",
             "sections": [
                 ("1. Browse local media", [
                     "Open the Local screen and choose a folder on your device.",
                     "Use arrow keys or on-screen controls to step through images, animated images, audio and video.",
+                    "Choose a separate music folder in the slideshow controls. Music pauses for video and audio slides; some browsers require choosing the folder again on a later visit.",
                     "Press <code>F1</code> or the Help button on any screen for context help.",
                 ]),
                 ("2. Sort into destination folders", [
@@ -655,20 +722,29 @@ CHILD_COPY = {
                 ]),
                 ("3. Connect to an exchange account", [
                     "Open an invitation link or paste a connection string: the invitation fills in automatically so you only choose a login and password.",
-                    "Manage devices, browse shared folders, receive account broadcasts and share clipboard text.",
+                    "Manage devices, browse shared folders, receive account broadcasts and share the clipboard - text, a picture or one file.",
+                    "In Settings → External control, choose a device and a command it offers. For a data-changing, power or terminal command, review the details and choose Send or Cancel.",
                     "An exchange account lives on a Media Exchange Server that its owner runs. This is distinct from the Windows program's local SFTP folder sharing, and the browser has no SFTP of its own - no Windows installation is needed.",
+                    "If a connection fails, the page says what happened and one thing to try; Next step shows the next thing to try, and Details holds the code to quote when you ask for help.",
+                ]),
+                ("4. Read and translate text", [
+                    "Open OCR and translation from the start screen, or Language packs in Settings, and download the packs you need. Each pack names its source, size and licence before you download it.",
+                    "In the image viewer press <code>T</code> or Translate: the text is read on your device and the translation lies over the picture in its own colours. Press <code>T</code> again to hide or show it, and <code>Shift+T</code> to translate every picture you open.",
+                    "To turn a photo or screenshot into text, choose a picture on the OCR screen or press Recognize / translate text on the Capture screen, adjust the crop and apply it; then translate the result and save it as <code>.txt</code>.",
+                    "If the language of the text cannot be told, choose it in Recognition language and try again.",
                 ]),
             ],
         },
         "ru": {
             "title": "Руководство - FastMediaSorter for Web",
-            "desc": "Как открывать папки, сортировать медиа клавишами с цифрами и подключаться к Media Exchange Server.",
+            "desc": "Как открывать папки, сортировать медиа клавишами с цифрами, распознавать и переводить текст на изображениях и подключаться к Media Exchange Server.",
             "h1": "Краткое руководство",
-            "intro": "Начните с локальных файлов или подключитесь к Media Exchange Server за три шага.",
+            "intro": "Начните с локальных файлов или подключитесь к Media Exchange Server, а затем распознавайте и переводите текст на своих изображениях.",
             "sections": [
                 ("1. Просмотр локальных медиа", [
                     "Откройте экран локальных файлов и выберите папку на устройстве.",
                     "Перелистывайте изображения, анимацию, аудио и видео стрелками или кнопками на экране.",
+                    "Выберите отдельную папку с музыкой в управлении слайд-шоу. Музыка приостанавливается для видео и аудио; в некоторых браузерах папку нужно выбрать снова при следующем посещении.",
                     "Нажмите <code>F1</code> или кнопку справки на любом экране для подсказки по текущему разделу.",
                 ]),
                 ("2. Сортировка по папкам назначения", [
@@ -678,20 +754,29 @@ CHILD_COPY = {
                 ]),
                 ("3. Подключение к учётной записи обмена", [
                     "Откройте ссылку-приглашение или вставьте строку подключения: приглашение подставится автоматически, останется задать логин и пароль.",
-                    "Просматривайте устройства и папки, принимайте трансляции и используйте общий буфер обмена.",
+                    "Просматривайте устройства и папки, принимайте трансляции и используйте общий буфер - текст, картинку или один файл.",
+                    "В настройках откройте «Внешнее управление», выберите устройство и доступную команду. Для команды изменения данных, питания или терминала проверьте данные и нажмите «Отправить» или «Отмена».",
                     "Учётная запись обмена живет на Media Exchange Server, который держит его владелец. Это не то же самое, что локальная раздача папок по SFTP в программе для Windows, и у браузера нет своего SFTP - никакая установка на Windows не нужна.",
+                    "Если подключиться не удалось, страница говорит, что произошло и что попробовать; «Следующий шаг» показывает, что попробовать дальше, а в подробностях - код, который можно назвать, когда просите помощи.",
+                ]),
+                ("4. Распознавание и перевод текста", [
+                    "Откройте «Распознавание и перевод» на начальном экране или «Языковые пакеты» в настройках и загрузите нужные пакеты. Перед загрузкой у каждого пакета указаны источник, размер и лицензия.",
+                    "В просмотре изображений нажмите <code>T</code> или «Перевести»: текст распознаётся на вашем устройстве, а перевод ложится поверх изображения в его собственных цветах. Повторное <code>T</code> скрывает и показывает перевод, а <code>Shift+T</code> переводит каждое открытое изображение.",
+                    "Чтобы превратить фото или снимок экрана в текст, выберите изображение на экране распознавания или нажмите «Распознать и перевести» на экране захвата, настройте обрезку и примените её; затем переведите результат и сохраните его в <code>.txt</code>.",
+                    "Если язык текста определить не удалось, выберите его в поле «Язык распознавания» и повторите.",
                 ]),
             ],
         },
         "uk": {
             "title": "Посібник - FastMediaSorter for Web",
-            "desc": "Як відкривати теки, сортувати медіа цифровими клавішами та підключатися до Media Exchange Server.",
+            "desc": "Як відкривати теки, сортувати медіа цифровими клавішами, розпізнавати й перекладати текст на зображеннях та підключатися до Media Exchange Server.",
             "h1": "Короткий посібник",
-            "intro": "Почніть із локальних файлів або під'єднайтеся до Media Exchange Server за три кроки.",
+            "intro": "Почніть із локальних файлів або під'єднайтеся до Media Exchange Server, а потім розпізнавайте й перекладайте текст на своїх зображеннях.",
             "sections": [
                 ("1. Перегляд локальних медіа", [
                     "Відкрийте екран локальних файлів і виберіть теку на пристрої.",
                     "Гортайте зображення, анімацію, аудіо та відео стрілками або кнопками на екрані.",
+                    "Виберіть окрему теку з музикою в керуванні слайдшоу. Музика призупиняється для відео й аудіо; у деяких браузерах теку потрібно вибрати знову під час наступного відвідування.",
                     "Натисніть <code>F1</code> або кнопку довідки на будь-якому екрані для контекстної підказки.",
                 ]),
                 ("2. Сортування за теками призначення", [
@@ -701,8 +786,16 @@ CHILD_COPY = {
                 ]),
                 ("3. Під'єднання до облікового запису обміну", [
                     "Відкрийте посилання-запрошення або вставте рядок під'єднання: запрошення заповниться автоматично, залишиться обрати логін і пароль.",
-                    "Переглядайте пристрої й теки, приймайте трансляції та користуйтеся спільним буфером обміну.",
+                    "Переглядайте пристрої й теки, приймайте трансляції та користуйтеся спільним буфером - текстом, зображенням або одним файлом.",
+                    "У налаштуваннях відкрийте «Зовнішнє керування», виберіть пристрій і доступну команду. Для команди зміни даних, живлення чи термінала перевірте дані й натисніть «Надіслати» або «Скасувати».",
                     "Обліковий запис обміну живе на Media Exchange Server, який тримає його власник. Це не те саме, що локальна роздача тек через SFTP у програмі для Windows, і в браузера немає власного SFTP - жодна установка на Windows не потрібна.",
+                    "Якщо під'єднатися не вдалося, сторінка каже, що сталося і що спробувати; «Наступний крок» показує, що спробувати далі, а в подробицях - код, який можна назвати, коли просите допомоги.",
+                ]),
+                ("4. Розпізнавання та переклад тексту", [
+                    "Відкрийте «Розпізнавання та переклад» на початковому екрані або «Мовні пакети» в налаштуваннях і завантажте потрібні пакети. Перед завантаженням для кожного пакета вказано джерело, розмір і ліцензію.",
+                    "У перегляді зображень натисніть <code>T</code> або «Перекласти»: текст розпізнається на вашому пристрої, а переклад лягає поверх зображення в його власних кольорах. Повторне <code>T</code> ховає й показує переклад, а <code>Shift+T</code> перекладає кожне відкрите зображення.",
+                    "Щоб перетворити фото або знімок екрана на текст, виберіть зображення на екрані розпізнавання або натисніть «Розпізнати та перекласти» на екрані захоплення, налаштуйте обрізання й застосуйте його; потім перекладіть результат і збережіть його у <code>.txt</code>.",
+                    "Якщо мову тексту визначити не вдалося, виберіть її в полі «Мова розпізнавання» і повторіть.",
                 ]),
             ],
         },

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web External control window conformance (FMSWEB-0078)</title>
+  <link rel="stylesheet" href="../web/styles/palette.css">
+  <link rel="stylesheet" href="../web/styles/shell.css">
+  <link rel="stylesheet" href="../web/styles/account.css">
+  <link rel="stylesheet" href="../web/styles/external-control.css">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web External control window conformance</h1>
+  <p>
+    Verifies REMOTE-CONTROL 0.10 rule 18 / WINDOW.md 0.9 sections C1-C3 and SETTINGS-NAVIGATION 2.4 item H
+    (cases W1, W3, W4, W8) across the live shell frame and controller view.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <iframe id="page" title="FastMediaSorter for Web" width="960" height="720"></iframe>
+  <div id="mount"></div>
+  <script type="module" src="./remote-control.js"></script>
+</body>
+</html>

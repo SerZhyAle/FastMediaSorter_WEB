@@ -1,4 +1,5 @@
 import { readValue, writeValue } from '../data/local-store.js';
+import { createSlideshowMusic } from './slideshow-music.js';
 
 // The slideshow of the local viewer (MEDIA-VIEWER section 1 rule 5, matrix rows 89-90): the
 // interval rules, the random no-repeat cycle and a controller over the browser object of
@@ -86,6 +87,7 @@ export function createSlideshow({ browser, wakeLock, onChange, clock = defaultCl
   let hidden = false;
 
   const changed = (part = 'slideshow') => onChange(part);
+  const music = createSlideshowMusic({ onChange: () => changed() });
 
   wakeLock.onChange(() => {
     state.screen = wakeLock.status;
@@ -161,6 +163,7 @@ export function createSlideshow({ browser, wakeLock, onChange, clock = defaultCl
 
   const api = {
     state,
+    music,
     // S (random false) or I (random true). While running, the same key halves the running
     // interval; I on a show in list order switches it to random order instead.
     start({ random: randomOrder = false } = {}) {
@@ -181,6 +184,8 @@ export function createSlideshow({ browser, wakeLock, onChange, clock = defaultCl
       state.running = state.preference;
       cycle.reset();
       shown = null;
+      music.start();
+      music.setEligible(!hidden && !['VIDEO', 'AUDIO'].includes(browser.current().category));
       if (!hidden) wakeLock.acquire();
       state.screen = wakeLock.status;
       changed();
@@ -202,6 +207,7 @@ export function createSlideshow({ browser, wakeLock, onChange, clock = defaultCl
     stop() {
       if (!state.active) return;
       state.active = false;
+      music.stop();
       state.waitingForMedia = false;
       shown = null;
       disarm();
@@ -227,6 +233,7 @@ export function createSlideshow({ browser, wakeLock, onChange, clock = defaultCl
       }
       if (entry === shown) return;
       shown = entry;
+      music.setEligible(!hidden && !['VIDEO', 'AUDIO'].includes(entry.category));
       if (kind === 'media') {
         disarm();
         state.waitingForMedia = true;
@@ -257,6 +264,7 @@ export function createSlideshow({ browser, wakeLock, onChange, clock = defaultCl
       if (hidden === isHidden) return;
       hidden = isHidden;
       if (!state.active) return;
+      music.setEligible(!hidden && !!shown && !['VIDEO', 'AUDIO'].includes(shown.category));
       if (hidden) {
         if (deadline !== null) pausedLeft = Math.max(0, deadline - clock.now());
         clearTimer();

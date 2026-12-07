@@ -24,6 +24,8 @@ coverage/
 *.keystore
 *token*
 *secret*
+!/web/vendor/icon-set/content.secret-file.svg
+!/assets/identity/family/fastmediasorter/tokens.json
 .env
 .env.*
 
@@ -45,3 +47,60 @@ desktop.ini
 # Local specification workspace and archive.
 /PLAN/
 /PLAN/archive/
+/tasks/
+/docs/specifications/
+DEV/
+/spec-catalog*.jsonl
+/RELEASE_QUEUE*.md
+/RELEASE_READY.md
+
+# Public-vs-local repository contents boundary (REPO-LAYOUT 0.12 rule 8, RELEASE-LEDGER 0.3 rule 1).
+# Local agent instructions, config, memory and portfolio/harness glue remain intact on disk only.
+/CLAUDE.md
+/AGENTS.md
+/GEMINI.md
+/.claude/
+/.agents/
+/.codex/
+/.gemini/
+/memory/
+/.sza-canon.json
+/.sza-profile.json
+/docs/contracts/
+/docs/DOCUMENT_REGISTRY.jsonl
+/DOCUMENT_REGISTRY.jsonl
+/releases/
+/docs/releases/
+/r0.ps1
+/r1.ps1
+/r2.ps1
+/r3.ps1
+/rm.ps1
+/rs.ps1
+/rw.ps1
+/r0.cmd
+/r1.cmd
+/r2.cmd
+/r3.cmd
+/rm.cmd
+/rs.cmd
+/rw.cmd
+/tools/harness.ps1
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]
+
+# Internal developer, agent, handoff and portfolio docs under docs/ (kept on disk, not published to GitHub / Pages)
+/docs/AGENT_HOOKS.md
+/docs/BOOTSTRAP_HANDOFF.md
+/docs/DESIGN_unified-ui.md
+/docs/DOCUMENT_REGISTRY_CONFIG.json
+/docs/FEATURE_MATRIX.md
+/docs/HUB_HANDOFF.md
+/docs/POSITIONING.md
+/docs/README.md
+/docs/RESEARCH_contract-sync-20261019.md
+/docs/origin/
+# Build output of the SFTP test helper (go build in tools/sftp-wasm/fakeworker)
+tools/sftp-wasm/fakeworker/*.exe

@@ -37,3 +37,6 @@
 
 # EXCHANGE-MARK rule 6: the vendored artwork is compared by hash, so no line-ending conversion
 web/vendor/exchange-mark/** -text
+
+# PRODUCT-IDENTITY rule 17: hash the catalog's family files without newline conversion.
+assets/identity/family/** -text

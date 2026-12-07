@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web extended settings test (FMSWEB-0095)</title>
+  <link rel="stylesheet" href="../web/styles/palette.css">
+  <link rel="stylesheet" href="../web/styles/shell.css">
+  <link rel="stylesheet" href="../web/styles/settings.css">
+  <style>
+    #page { inline-size: 1024px; block-size: 640px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web extended settings test</h1>
+  <p>
+    Checks F140..F145 in a real page frame: welcome wizard, settings search (Ctrl+F), custom keyboard
+    bindings, gamepad/remote routing, file backup/restore preview/reset, storage page, and 360/768/1280 widths.
+  </p>
+  <iframe id="page" title="Page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./settings-extended.js"></script>
+</body>
+</html>
