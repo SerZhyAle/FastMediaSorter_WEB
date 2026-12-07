@@ -150,6 +150,9 @@ function accountServer(state) {
     }
     if (message.type === 'enroll') return [envelope('enrolled', { deviceToken: secrets.token, ...welcome })];
     if (message.type === 'hello') return [envelope('welcome', welcome)];
+    // The page lists the directory as soon as it is online (DEVICE-EXCHANGE 7.4), and account requests
+    // queue behind the one in flight (item EF), so an unanswered `list` would hold every later request.
+    if (message.type === 'list') return [envelope('directory', { revision: 1, devices: [], resources: [], broadcasts: [] })];
     if (message.type === 'password-change') return [envelope('password-changed', { deviceToken: secrets.rotated })];
     if (message.type === 'account-delete') return [envelope('account-deleted'), 'close'];
     return [];

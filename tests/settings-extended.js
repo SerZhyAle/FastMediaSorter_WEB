@@ -29,7 +29,13 @@ function assertEqual(actual, expected, message) {
   assert(actual === expected, `${message} (got ${actual}, expected ${expected})`);
 }
 
-function loadPage(hash) {
+// A reload through about:blank: setting the same document URL again (only the fragment may differ) is a
+// fragment navigation, which fires no load event, so a second load of '#/' would wait forever.
+async function loadPage(hash) {
+  await new Promise((resolve) => {
+    frame.addEventListener('load', resolve, { once: true });
+    frame.src = 'about:blank';
+  });
   return new Promise((resolve) => {
     frame.addEventListener('load', () => resolve(frame.contentWindow), { once: true });
     frame.src = `../web/index.html${hash}`;

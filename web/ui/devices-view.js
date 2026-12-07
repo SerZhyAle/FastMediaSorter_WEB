@@ -26,7 +26,8 @@ export function unplayableText(reason, strings, language) {
   if (reason === 'other-server') return strings.devicesPlayOtherServer;
   if (reason === 'mode') return strings.devicesPlayKind;
   if (reason === 'cannot-play') return strings.broadcastNoPlayer;
-  if (reason === 'no-relay') return strings.devicesOffline;
+  if (reason === 'not-connected') return strings.devicesOffline;
+  // `no-relay`: no sealed RELAY endpoint (a LAN, RTSP or TUNNEL endpoint only; FMSWEB-0016 3.4).
   return strings.devicesPlayReason;
 }
 

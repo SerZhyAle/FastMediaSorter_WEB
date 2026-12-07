@@ -57,7 +57,7 @@ async function run() {
 
   await check('unknown saved preferences fall back to safe values', () => {
     const values = normalizePreferences({ language: 'de', theme: 'neon', size: 0.5, inputProfile: 'pen' }, false);
-    assertEqual(JSON.stringify(values), '{"language":"en","theme":"system","inputProfile":"touch","size":1}', 'fallback');
+    assertEqual(JSON.stringify(values), '{"language":"en","theme":"system","inputProfile":"touch","size":1,"enableFeedback":false}', 'fallback');
   });
 
   await check('system theme follows the device, explicit themes do not', () => {

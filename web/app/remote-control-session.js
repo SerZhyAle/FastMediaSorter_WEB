@@ -357,11 +357,14 @@ export function createRemoteControlSession({
       return true;
     }
     if (hasReason) {
+      // A clear `unavailable` is the target being offline or not in the account (REMOTE-CONTROL rule 13): the same
+      // condition the controller records as `failed` when it finds the stream down itself.
+      const unavailable = frame.reason === 'unavailable';
       settle(pending.requestId, immediateFailure({
         requestId: pending.requestId,
         source: 'server',
-        status: 'refused',
-        exit: frame.reason === 'not-permitted' ? 12 : 1,
+        status: unavailable ? 'failed' : 'refused',
+        exit: frame.reason === 'not-permitted' ? 12 : unavailable ? 2 : 1,
         reason: frame.reason,
       }));
       return true;

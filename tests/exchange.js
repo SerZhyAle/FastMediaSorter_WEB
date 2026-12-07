@@ -9,6 +9,7 @@ import { toBase64Url } from '../web/data/e2e/bytes.js';
 import { getAccountStrings, missingAccountKeys } from '../web/app/account-strings.js';
 import { accountMessage } from '../web/app/account-messages.js';
 import { missingHelpTexts } from '../web/app/help-text.js';
+import { helpEntries } from '../web/app/help.js';
 
 // The device key lives in IndexedDB, which the virtual clock of the --dump-dom run never waits for.
 const smokeClock = 'real';
@@ -234,7 +235,10 @@ async function run() {
   await check('strings and help: every key in EN, RU and UK, the two new help entries included', () => {
     const missing = missingAccountKeys();
     assert(missing.length === 0, missing.join(', '));
-    const help = missingHelpTexts(['account.devices', 'account.clipboard'], ['en', 'ru', 'uk']);
+    // missingHelpTexts takes every entry id: it also reports a text that no entry uses.
+    const ids = helpEntries.map((entry) => entry.id);
+    for (const id of ['account.devices', 'account.clipboard']) assert(ids.includes(id), `help entry ${id}`);
+    const help = missingHelpTexts(ids, ['en', 'ru', 'uk']);
     assert(help.length === 0, help.join(', '));
   });
 

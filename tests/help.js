@@ -4,6 +4,7 @@
 
 import { surfaces } from '../web/app/surfaces.js';
 import { getStrings, localeCodes } from '../web/app/strings.js';
+import { getOcrStrings } from '../web/app/ocr-strings.js';
 import { helpEntries, resolveHelp } from '../web/app/help.js';
 import { missingHelpTexts } from '../web/app/help-text.js';
 import { collectItems, entryForNode } from '../web/ui/help-layer.js';
@@ -88,6 +89,8 @@ async function run() {
   });
 
   await check('every row has a known form, its registry topic and its reasons', () => {
+    // The frame's title dictionary, merged as main.js render() merges it.
+    const titles = { ...getStrings('en'), ...getOcrStrings('en') };
     for (const row of map.surfaces) {
       assert(forms.has(row.form), `${row.id}: form ${row.form}`);
       const surface = surfaces.find((candidate) => candidate.id === row.id);
@@ -97,7 +100,7 @@ async function run() {
         assertEqual(row.help, surface.helpTopic, `${row.id}: help id`);
       }
       if (row.form === 'inherit') assert(map.surfaces.some((other) => other.id === row.parent), `${row.id}: parent`);
-      assertEqual(row.name, getStrings('en')[surface.titleKey], `${row.id}: name as the UI shows it`);
+      assertEqual(row.name, titles[surface.titleKey], `${row.id}: name as the UI shows it`);
     }
   });
 

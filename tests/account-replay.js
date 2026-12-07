@@ -14,7 +14,7 @@ import {
   passwordChangeEnvelope,
   registerEnvelope,
 } from '../web/data/account-stream.js';
-import { createAccountSession } from '../web/app/account-session.js';
+import { createAccountSession, declaredRoles } from '../web/app/account-session.js';
 import { accountMessage, accountMessageIds, honestText } from '../web/app/account-messages.js';
 import { log } from '../web/data/log.js';
 
@@ -409,7 +409,11 @@ export async function runReplay({ vectors, check }) {
     assert(!('invitationCode' in sent), 'no transcript spelling');
     assertEqual(sent.product, 'fms-web', 'product');
     assertEqual(sent.platform, 'web', 'platform');
-    assertEqual(JSON.stringify(sent.roles), '["clipboard","resource-consumer"]', 'the clipboard and folder-consumer roles (WEB-BINDING device-product 2; FMSWEB-0018)');
+    // The clipboard and the folder consumer always come first; `receiver` and `broadcaster` follow where
+    // this engine plays and encodes a mode (item GX 1), never `resource-producer`.
+    assertEqual(JSON.stringify(sent.roles.slice(0, 2)), '["clipboard","resource-consumer"]', 'the clipboard and folder-consumer roles (WEB-BINDING device-product 2; FMSWEB-0018)');
+    assertEqual(JSON.stringify(sent.roles), JSON.stringify((await declaredRoles()).roles), 'the roles this engine declares (item GX 1)');
+    assert(!sent.roles.includes('resource-producer'), 'never resource-producer (item GX 1)');
     assertEqual(JSON.stringify(sent.capabilities), '["e2e-v1","pin-v1"]', 'capabilities (the pin-v1 of item AG, FMSWEB-0018)');
     assertEqual(sent.e2eKey.v, 1, 'e2eKey');
     assertEqual(sent.keepaliveSeconds, 120, 'keepalive proposal');

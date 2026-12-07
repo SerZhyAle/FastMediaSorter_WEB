@@ -169,7 +169,8 @@ async function checkPackUnpackAndDownload() {
   assert(packed.outcome === FdSecOutcome.OK, `pack outcome: ${packed.outcome}`);
   assert(session.state.phase === 'ready', 'phase transitions to ready');
   assert(downloads === 0, 'no download happens before explicit requestDownload');
-  assert(packed.prepared.filename === 'clip.bin.fd-sec', 'packed default filename');
+  // FDSEC-FORMAT: the container name drops the original extension and appends .fd-sec.
+  assert(packed.prepared.filename === 'clip.fd-sec', 'packed default filename');
 
   const dl1 = session.requestDownload();
   assert(dl1.ok && session.state.phase === 'requested' && downloads === 1, 'explicit download sets requested');

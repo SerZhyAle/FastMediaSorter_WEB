@@ -217,7 +217,12 @@ async function run() {
     const dlg = await waitFor(() => doc.querySelector('dialog.settings-standard-dialog[open]'), 'save dialog');
     const confirmBtn = dlg.querySelector('[data-command="settingsStandard.confirm"]');
     confirmBtn.click();
-    const status = await waitFor(() => doc.getElementById('settings-standard-status'), 'saved status');
+    // The same status line first says "Saving.." while the save is in flight; wait for the saved words.
+    const savedWords = getAccountStrings('en').settingsStandardSaved.split('{')[0];
+    const status = await waitFor(() => {
+      const el = doc.getElementById('settings-standard-status');
+      return el && el.textContent.includes(savedWords) ? el : null;
+    }, 'saved status');
     assert(status.textContent.includes('1'), 'version 1 reported');
     assert(storedRecord && storedRecord.formatVersion === 2, 'formatVersion 2 sent');
     assert(!storedRecord.settingsPayload.includes('"language"'), 'payload is sealed');
@@ -244,7 +249,9 @@ async function run() {
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'F1', code: 'F1', bubbles: true, cancelable: true }));
     const layer = await waitFor(() => doc.querySelector('.help-layer'), 'help layer');
     assert(layer.querySelector('[data-entry="account.settingsStandard"]'), 'help entry present');
-    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    // The key goes where a real press goes: the focused mark inside the layer, which takes Escape first.
+    assert(layer.contains(doc.activeElement), 'focus inside the help layer');
+    doc.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
     await waitFor(() => !doc.querySelector('.help-layer'), 'help layer closed');
   });
 

@@ -27,7 +27,7 @@ import { fromBase64Url, toBase64Url } from '../web/data/e2e/bytes.js';
 import { createMemorySink } from '../web/data/clipboard-sink.js';
 import { createDirectoryModel, createDirectorySession, programOf } from '../web/app/directory.js';
 import { createClipboardSession, normalizeLineEnds, receivedName, savedName, wireName } from '../web/app/clipboard-session.js';
-import { createAccountSession } from '../web/app/account-session.js';
+import { createAccountSession, declaredRoles } from '../web/app/account-session.js';
 import { accountMessage } from '../web/app/account-messages.js';
 import { log } from '../web/data/log.js';
 import { fakeSocketClass } from './account-replay.js';
@@ -715,7 +715,10 @@ export async function runReplay({ vectors, check }) {
     assert(await session.signIn({ login: 'carol', password: 'Secret-password-1', deviceName: 'Test browser' }), 'signed in');
     await settle();
     assertEqual(events.join(), 'online', 'online after enrolled');
-    assertEqual(received[0].roles.join(), 'clipboard,resource-consumer', 'the clipboard and folder-consumer roles (WEB-BINDING device-product 2; FMSWEB-0018)');
+    // The clipboard and the folder consumer first, then `receiver` and `broadcaster` where this engine plays
+    // and encodes a mode (item GX 1).
+    assertEqual(received[0].roles.slice(0, 2).join(), 'clipboard,resource-consumer', 'the clipboard and folder-consumer roles (WEB-BINDING device-product 2; FMSWEB-0018)');
+    assertEqual(received[0].roles.join(), (await declaredRoles()).roles.join(), 'the roles this engine declares (item GX 1)');
     const first = session.control.request(listEnvelope(), 'directory');
     const second = session.control.request(clipboardInfoEnvelope(), 'clipboard-state');
     await settle();

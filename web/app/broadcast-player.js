@@ -516,7 +516,8 @@ export function createBroadcastSession({
     availability(broadcastId) {
       const record = directory.broadcastRecord(broadcastId);
       const welcome = account.welcome();
-      if (!record || !welcome) return { playable: false, reason: 'no-relay' };
+      if (!welcome) return { playable: false, reason: 'not-connected' };
+      if (!record) return { playable: false, reason: 'no-relay' };
       if (!welcome.features?.includes('sealed')) return { playable: false, reason: 'server-no-e2e' };
       const endpoint = readBroadcast({ record, publicEndpoint: welcome.publicEndpoint, pageHost });
       if (!endpoint.ok) return { playable: false, reason: endpoint.reason };

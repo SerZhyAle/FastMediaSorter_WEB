@@ -73,7 +73,7 @@ export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', icon
 
 // A boolean preference: native checkbox at reading start, the heading (glyph and name) as its
 // label, the explanation below, the optional help target outside the label.
-export function booleanRow({ id, label, glyphMeaning, explanation, checked = false, onChange, helpLabel, onHelp }) {
+export function booleanRow({ id, label, glyphMeaning, explanation, checked = false, disabled = false, onChange, helpLabel, onHelp }) {
   const inputId = `${id}-input`;
   const explanationId = explanation ? `${id}-explanation` : null;
   const input = element('input', {
@@ -83,6 +83,7 @@ export function booleanRow({ id, label, glyphMeaning, explanation, checked = fal
     'aria-describedby': explanationId,
   });
   input.checked = checked === true;
+  input.disabled = disabled === true;
   if (onChange) input.addEventListener('change', () => onChange(input.checked));
   const heading = element('div', { class: 'boolean-heading' }, [
     element('label', { for: inputId, class: 'boolean-label' }, [

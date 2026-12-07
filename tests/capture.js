@@ -99,7 +99,7 @@ async function run() {
     assert(doc.querySelector('[data-command="capture.photoShoot"]'), 'photo shoot button');
     assert(doc.getElementById('capture-aspect'), 'aspect ratio select');
     assert(doc.getElementById('capture-scenario'), 'scenario select');
-    const geo = doc.getElementById('capture-geotag');
+    const geo = doc.getElementById('capture-geotag-input');
     assert(geo && geo.checked === false, 'geotag defaults off');
   });
 

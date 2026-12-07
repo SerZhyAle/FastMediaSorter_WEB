@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { getStrings, missingKeys } from '../web/app/strings.js';
 import { getSettingsStrings, missingSettingsKeys } from '../web/app/settings-strings.js';
 import { surfaces } from '../web/app/surfaces.js';
+import { getOcrStrings } from '../web/app/ocr-strings.js';
 import { helpEntries } from '../web/app/help.js';
 import { missingHelpTexts } from '../web/app/help-text.js';
 import { searchSettings } from '../web/app/settings-search.js';
@@ -521,7 +522,8 @@ await check('Locales and help-map/help-text cover every surface and entry across
 
   const mapRaw = await fs.readFile(path.join(rootDir, 'web/help/help-map.json'), 'utf8');
   const map = JSON.parse(mapRaw);
-  const en = getStrings('en');
+  // The OCR surface takes its title from its own string table, as the UI shows it.
+  const en = { ...getStrings('en'), ...getOcrStrings('en') };
   assert.deepEqual(map.surfaces.map((s) => s.id), surfaces.map((s) => s.id));
   for (const row of map.surfaces) {
     const surface = surfaces.find((s) => s.id === row.id);

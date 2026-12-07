@@ -54,6 +54,23 @@ async function waitFor(probe, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
+// Writes one line through the page's own log module: an inline module script in the frame shares the
+// page's module map, so it reaches the same session ring the log archive reads.
+function logInPage(win, text) {
+  const done = `smoke-logged-${Date.now()}`;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out writing a page log line')), 2000);
+    win.addEventListener(done, () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+    const script = win.document.createElement('script');
+    script.type = 'module';
+    script.textContent = `import { log } from './data/log.js'; log.info(${JSON.stringify(text)}); dispatchEvent(new Event(${JSON.stringify(done)}));`;
+    win.document.head.append(script);
+  });
+}
+
 function clearStoredState() {
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith('fms-web.')) localStorage.removeItem(key);
@@ -114,7 +131,8 @@ async function run() {
     search.value = 'User agent';
     search.dispatchEvent(new win.Event('input', { bubbles: true }));
     await waitFor(() => doc.querySelector('[data-field-id="browser.userAgent"]'), 'matching field shown');
-    assertEqual(doc.querySelectorAll('.sysinfo-field-row').length, 1, 'filtered to 1 sysinfo field');
+    // Usage statistics reuse the row style, so count inside the System info block only.
+    assertEqual(doc.querySelectorAll('#diagnostics-sysinfo-block .sysinfo-field-row').length, 1, 'filtered to 1 sysinfo field');
 
     search.value = 'zzznomatch999';
     search.dispatchEvent(new win.Event('input', { bubbles: true }));
@@ -130,7 +148,7 @@ async function run() {
   await check('F149 Usage statistics renders baseline counters with zero reset controls and exports .txt', async () => {
     const statsBlock = doc.getElementById('diagnostics-stats-block');
     assert(statsBlock, 'stats block present');
-    assert(doc.getElementById('stats-baseline-group'), 'baseline group rendered');
+    assert(statsBlock.querySelector('[data-group="stats-baseline-group"]'), 'baseline group rendered');
     assertEqual(statsBlock.querySelector('[data-command*="reset"]'), null, 'no reset button in usage stats');
     assertEqual(foreign().length, 0, 'zero foreign requests in stats');
   });
@@ -143,8 +161,12 @@ async function run() {
 
     textarea.value = 'Browser playback check note';
     textarea.dispatchEvent(new win.Event('input', { bubbles: true }));
+    // A clean visit logs nothing, and the composer refuses an archive with no session lines
+    // (feedbackLogsEmpty), so the visit gets one line first.
+    await logInPage(win, 'smoke: one session line for the log archive');
     doc.querySelector('[data-command="feedback.attachLogs"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // Attaching reads the browser facts first (asynchronous), then renders the attachment row.
+    await waitFor(() => doc.querySelector('[data-attachment-id="logs"]'), 'redacted log archive attachment row');
     assert(doc.querySelector('[data-attachment-id="logs"]'), 'redacted log archive attached');
 
     doc.querySelector('[data-command="feedback.clear"]').click();

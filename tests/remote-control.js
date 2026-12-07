@@ -1,5 +1,6 @@
 import { getStrings, missingKeys } from '../web/app/strings.js';
 import { getAccountStrings } from '../web/app/account-strings.js';
+import { stepText } from '../web/app/check-ladder.js';
 import { surfaceById, surfaceForRoute } from '../web/app/surfaces.js';
 import { helpEntries, resolveHelp } from '../web/app/help.js';
 import { helpText, missingHelpTexts } from '../web/app/help-text.js';
@@ -100,6 +101,8 @@ async function run() {
     doc.querySelector('#main').append(draftInput);
     doc.querySelector('[data-command="settings.externalControl"]').click();
     await waitFor(() => win.location.hash === '#/external-control', 'external-control route');
+    // The hash changes at once; the page mounts the surface on the hashchange task that follows.
+    await waitFor(() => doc.querySelector('main')?.dataset.surface === 'external-control', 'external-control surface');
     assertEqual(doc.querySelector('main').dataset.surface, 'external-control', 'external-control surface mounted');
   });
 
@@ -124,12 +127,15 @@ async function run() {
     doc.querySelector('[data-command="app.help"]').click();
     const layer = await waitFor(() => doc.querySelector('.help-layer'), 'help layer');
     assert(layer.querySelectorAll('.help-pin').length >= 3, 'help pins shown');
-    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    // The key goes where a real press goes: the focused mark inside the layer, which takes Escape first.
+    assert(layer.contains(doc.activeElement), 'focus inside the help layer');
+    doc.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => !doc.querySelector('.help-layer'), 'help layer closed');
     assertEqual(win.location.hash, '#/external-control', 'stayed on external-control after closing help');
 
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await waitFor(() => win.location.hash === '#/settings/about', 'returned to Settings About');
+    // Wait for the mounted page too: the next Escape is judged by the surface on screen, not by the hash.
+    await waitFor(() => win.location.hash === '#/settings/about' && doc.querySelector('main')?.dataset.surface === 'settings.about', 'returned to Settings About');
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => win.location.hash === '#/local', 'Settings still returns to #/local');
   });
@@ -263,7 +269,9 @@ async function run() {
     const sentPing = await replyNext(2, { v: 1, status: 'done', exit: 0, message: 'DO NOT SHOW RAW', data: { pong: 'ok' }, truncated: false });
     assertEqual(sentPing.verb, 'ping', 'ping sent immediately');
     assert(!mount.textContent.includes('DO NOT SHOW RAW'), 'raw answer.message never rendered');
-    assert(mount.textContent.includes('pong: ok'), 'answer data rendered');
+    // WINDOW.md C2: the answer's data is shown under the verb, one term and value per member.
+    const data = await waitFor(() => mount.querySelector('[data-verb="ping"] .external-control-data'), 'answer data under the verb');
+    assertEqual([...data.querySelectorAll('dt, dd')].map((node) => node.textContent).join('='), 'pong=ok', 'answer data rendered');
   });
 
   await check('W8 confirmation: writes-user-data asks Send this command?, Cancel skips dispatch, Confirm sends typed args', async () => {
@@ -297,7 +305,11 @@ async function run() {
     await waitFor(() => posted[idx], 'ping frame for server unavailable');
     await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: posted[idx].requestId, reason: 'unavailable' });
     await waitFor(() => mount.textContent.includes('running and online'), 'item GE unavailable text');
-    assert(mount.querySelector('[data-command="externalControl.answer.tgt-ui.ping"]'), 'pc-asleep Next step button');
+    // Item GE row `unavailable` names the one step `pc-asleep`; a reason on the wire is not walked (item CY),
+    // so the step is shown without a Next step button.
+    const card = mount.querySelector('[data-verb="ping"]');
+    assert(card.textContent.includes(stepText('pc-asleep', 'en')), 'pc-asleep step shown');
+    assertEqual(card.querySelector('[data-command="externalControl.answer.tgt-ui.ping"]'), null, 'one step, no Next step button');
 
     const idx2 = posted.length;
     sendBtn.click();
