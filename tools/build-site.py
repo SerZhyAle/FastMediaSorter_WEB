@@ -21,6 +21,72 @@ FMS_A_URL = "https://serzhyale.github.io/FastMediaSorter_mob_v2/"
 FMS_WIN_URL = "https://serzhyale.github.io/FastMediaSorter_Lite/"
 OG_IMAGE_URL = f"{BASE_URL}assets/og-image.png"
 INDEXNOW_KEY = "16d3f1802255040a0a2c2f62464b4666bd4a796f"
+RELEASES_DIR = ROOT / "releases"
+SITE_PAGES = ("index.html", "privacy.html", "guide.html", "support.html", "whats-new.html")
+OG_LOCALES = {"en": "en_US", "ru": "ru_RU", "uk": "uk_UA"}
+
+
+def format_size(size_bytes: int | None) -> str:
+    if size_bytes is None or size_bytes <= 0:
+        return ""
+    mb = size_bytes / (1024 * 1024)
+    return f"{mb:.1f} MB"
+
+
+def load_releases() -> list[dict[str, object]]:
+    """Read live GitHub releases from releases/history.jsonl and releases/builds.json."""
+    builds_by_ver: dict[str, dict[str, object]] = {}
+    builds_file = RELEASES_DIR / "builds.json"
+    if builds_file.is_file():
+        raw_builds = json.loads(builds_file.read_text(encoding="utf-8-sig"))
+        for entry in raw_builds.get("builds", []):
+            ver = str(entry.get("version", "")).strip()
+            if ver:
+                builds_by_ver[ver] = entry
+
+    entries: list[dict[str, object]] = []
+    history_file = RELEASES_DIR / "history.jsonl"
+    if history_file.is_file():
+        seen_versions: set[str] = set()
+        for line in history_file.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            if row.get("state") != "live" or row.get("key") != "github":
+                continue
+            ver = str(row.get("version", "")).strip()
+            if not ver or ver in seen_versions:
+                continue
+            seen_versions.add(ver)
+            build = builds_by_ver.get(ver, {})
+            tag = str(row.get("ref") or f"v{ver}")
+            at_raw = str(row.get("at") or build.get("builtAt") or "")
+            rel_date = at_raw[:10] if len(at_raw) >= 10 else ""
+            artifact_rel = str(build.get("artifact") or f"dist/FastMediaSorter-Web-{ver}.zip")
+            asset_name = Path(artifact_rel).name
+            asset_disk = ROOT / artifact_rel
+            size_bytes = asset_disk.stat().st_size if asset_disk.is_file() else None
+            sha256 = str(build.get("sha256") or "")
+            entries.append({
+                "version": ver,
+                "tag": tag,
+                "date": rel_date,
+                "release_url": str(row.get("url") or f"{REPO_URL}/releases/tag/{tag}"),
+                "asset_name": asset_name,
+                "asset_url": f"{REPO_URL}/releases/download/{tag}/{asset_name}",
+                "sums_url": f"{REPO_URL}/releases/download/{tag}/SHA256SUMS.txt",
+                "sha256": sha256,
+                "size_bytes": size_bytes,
+                "size_label": format_size(size_bytes),
+            })
+    entries.sort(key=lambda item: str(item["version"]), reverse=True)
+    return entries
+
+
+RELEASES = load_releases()
+LATEST_RELEASE = RELEASES[0] if RELEASES else None
+FIRST_RELEASE = RELEASES[-1] if RELEASES else None
 
 FAMILY_ROWS = [
     (
@@ -151,8 +217,11 @@ COMMON = {
         "brand": "FastMediaSorter for Web",
         "kicker": "Browser media sorter",
         "guide_nav": "Guide",
+        "whats_new_nav": "What's new",
         "privacy_nav": "Privacy",
         "support_nav": "Support",
+        "issues_nav": "Issues",
+        "home_crumb": "Home",
         "theme_light": "Switch to light theme",
         "theme_dark": "Switch to dark theme",
         "get_btn": "Get started",
@@ -172,8 +241,11 @@ COMMON = {
         "brand": "FastMediaSorter for Web",
         "kicker": "Сортировщик медиа в браузере",
         "guide_nav": "Руководство",
+        "whats_new_nav": "Что нового",
         "privacy_nav": "Приватность",
         "support_nav": "Поддержка",
+        "issues_nav": "Ошибки (Issues)",
+        "home_crumb": "Главная",
         "theme_light": "Включить светлую тему",
         "theme_dark": "Включить тёмную тему",
         "get_btn": "Начать",
@@ -193,8 +265,11 @@ COMMON = {
         "brand": "FastMediaSorter for Web",
         "kicker": "Сортувальник медіа в браузері",
         "guide_nav": "Посібник",
+        "whats_new_nav": "Що нового",
         "privacy_nav": "Приватність",
         "support_nav": "Підтримка",
+        "issues_nav": "Помилки (Issues)",
+        "home_crumb": "Головна",
         "theme_light": "Увімкнути світлу тему",
         "theme_dark": "Увімкнути темну тему",
         "get_btn": "Почати",
@@ -250,8 +325,9 @@ def pre_paint_script(locale: str, page: str) -> str:
 def json_ld_block(locale: str, page: str, title: str, description: str) -> str:
     lang = COMMON[locale]["lang_attr"]
     url = page_url(locale, page)
+    home_url = page_url(locale, "index.html")
     if page == "index.html":
-        data = {
+        data: dict[str, object] = {
             "@context": "https://schema.org",
             "@type": "WebApplication",
             "name": "FastMediaSorter for Web",
@@ -261,9 +337,27 @@ def json_ld_block(locale: str, page: str, title: str, description: str) -> str:
             "operatingSystem": "Web",
             "isAccessibleForFree": True,
             "inLanguage": lang,
+            "downloadUrl": RELEASES_URL,
+            "license": f"{REPO_URL}/blob/main/LICENSE",
+            "author": {
+                "@type": "Person",
+                "name": "SZA",
+                "url": "https://sza.od.ua/",
+                "sameAs": ["https://github.com/SerZhyAle"],
+            },
+            "softwareHelp": page_url(locale, "guide.html"),
+            "releaseNotes": page_url(locale, "whats-new.html"),
+            "privacyPolicy": page_url(locale, "privacy.html"),
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
         }
+        if LATEST_RELEASE:
+            data["softwareVersion"] = str(LATEST_RELEASE["version"])
+            if LATEST_RELEASE["date"]:
+                data["dateModified"] = str(LATEST_RELEASE["date"])
+        if FIRST_RELEASE and FIRST_RELEASE["date"]:
+            data["datePublished"] = str(FIRST_RELEASE["date"])
     else:
+        rel_file = ROOT / "docs" / f"{COMMON[locale]['prefix']}{page}"
         data = {
             "@context": "https://schema.org",
             "@type": "WebPage",
@@ -271,7 +365,15 @@ def json_ld_block(locale: str, page: str, title: str, description: str) -> str:
             "description": description,
             "url": url,
             "inLanguage": lang,
-            "isPartOf": page_url(locale, "index.html"),
+            "isPartOf": home_url,
+            "dateModified": git_lastmod(rel_file),
+            "breadcrumb": {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": COMMON[locale]["home_crumb"], "item": home_url},
+                    {"@type": "ListItem", "position": 2, "name": title, "item": url},
+                ],
+            },
         }
     return (
         '<script type="application/ld+json">\n'
@@ -287,6 +389,12 @@ def render_head(locale: str, page: str, title: str, description: str) -> str:
     en_url = page_url("en", page)
     ru_url = page_url("ru", page)
     uk_url = page_url("uk", page)
+    og_loc = OG_LOCALES[locale]
+    alt_og = "\n".join(
+        f'<meta property="og:locale:alternate" content="{OG_LOCALES[other]}">'
+        for other in ("en", "ru", "uk")
+        if other != locale
+    )
     return f"""<!DOCTYPE html>
 <html lang="{c['lang_attr']}" data-theme="dark">
 <head>
@@ -304,11 +412,16 @@ def render_head(locale: str, page: str, title: str, description: str) -> str:
 <meta property="og:description" content="{html.escape(description)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{canon}">
+<meta property="og:locale" content="{og_loc}">
+{alt_og}
 <meta property="og:image" content="{OG_IMAGE_URL}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{html.escape(title)}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{html.escape(title)}">
+<meta name="twitter:description" content="{html.escape(description)}">
+<meta name="twitter:image" content="{OG_IMAGE_URL}">
 {json_ld_block(locale, page, title, description)}
 <link rel="icon" href="{rel}assets/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="{rel}assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
@@ -326,6 +439,10 @@ def render_head(locale: str, page: str, title: str, description: str) -> str:
   .card h2,.card h3{{margin-top:0;font-size:1.05rem}}
   .card p:last-child{{margin-bottom:0}}
   .caveat{{color:var(--muted);font-size:.9rem;margin-top:.5rem}}
+  .demo-video{{display:block;width:100%;max-width:960px;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);background:#0d1320;margin:.75rem 0}}
+  .release-facts{{border:1px solid var(--border);border-radius:var(--radius-sm);padding:.85rem 1rem;background:var(--card);margin:1rem 0}}
+  .release-facts p{{margin:.35rem 0}}
+  .sha-code{{word-break:break-all;font-size:.82rem}}
   .table-wrap{{overflow-x:auto;margin:1rem 0}}
   table{{width:100%;border-collapse:collapse;font-size:.92rem}}
   th,td{{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}}
@@ -376,9 +493,11 @@ def render_footer(locale: str, is_landing: bool) -> str:
   <div class="footer-meta">
     <span>{html.escape(c['author_label'])}: <a href="https://sza.od.ua">SZA</a></span>
     <a href="https://github.com/SerZhyAle">GitHub: SerZhyAle</a>
-    <span>{html.escape(c['contact_label'])}: <a href="mailto:sza@ukr.net">sza@ukr.net</a></span>
+    <span>{html.escape(c['contact_label'])}: <a href="mailto:sza@ukr.net?subject=FastMediaSorter%20for%20Web">sza@ukr.net</a></span>
+    <a href="{ISSUES_URL}">{html.escape(c['issues_nav'])}</a>
     <a href="privacy.html">{html.escape(c['privacy_nav'])}</a>
     <a href="guide.html">{html.escape(c['guide_nav'])}</a>
+    <a href="whats-new.html">{html.escape(c['whats_new_nav'])}</a>
     <a href="support.html">{html.escape(c['support_nav'])}</a>
     <a href="{REPO_URL}/blob/main/LICENSE">{html.escape(c['license_label'])}</a>
   </div>
@@ -412,11 +531,18 @@ def render_footer(locale: str, is_landing: bool) -> str:
 
 LANDING_COPY = {
     "en": {
-        "title": "FastMediaSorter for Web - Browse, sort and exchange media in your browser",
-        "desc": "FastMediaSorter for Web brings browsing, playback, quick folder sorting and Media Exchange Server access to your browser on systems where the native programs do not run.",
+        "title": "FastMediaSorter for Web - Browser media sorter",
+        "desc": "Browse, play, sort media into folders and join your Media Exchange Server in the browser on macOS, Linux, ChromeOS, iOS and iPadOS.",
         "h1": "Browse, sort and exchange media in your browser.",
         "lead": "FastMediaSorter for Web brings browsing, playback, quick folder sorting and Media Exchange Server access to your browser on systems where the native programs do not run.",
         "audience": "Built for macOS, Linux, ChromeOS, iOS, iPadOS and anyone who cannot install a native program.",
+        "demo_h2": "Quick demo",
+        "demo_caption": "Silent walkthrough: opening local images, stepping through the viewer, switching grid and list views, context help on F1, the exchange account screen and Settings -> About.",
+        "demo_fallback": "Your browser cannot play the inline MP4 clip.",
+        "ver_label": "Latest release",
+        "dl_bundle_prefix": "Download",
+        "sums_label": "SHA256SUMS.txt",
+        "whats_new_btn": "What's new",
         "cards": [
             ("Browse and play local media", "Open a local folder to view photos, play video and audio, and run a slideshow with music from a separate folder."),
             ("Sort into destination folders", "Assign up to ten destination folders and press 1 to 9 or 0 to move the open file and advance to the next one. Same-name files are never overwritten.", "Moving files to destination folders works in Chrome and Edge on desktop; in other browsers the control stays visible and disabled with the reason beside it."),
@@ -449,14 +575,21 @@ LANDING_COPY = {
         "g4_title": "Native family programs",
         "g4_body": f'<p>Functions that require the operating system itself - listening on a port, running after the tab closes, raw sockets or watch pairing - stay with the native programs: <a href="{FMS_A_URL}">Fast Media Sorter &amp; Organizer</a> (Android) and <a href="{FMS_WIN_URL}">Fast Media Sorter &amp; Sharing for Windows</a> (Windows) - Media and file manager for Windows: sort photos and videos with one key. It installs as four optional parts - a media and file manager, local SFTP folder sharing, scheduled file operations and a Media Exchange Server you run yourself - starting with the manager or with the folder-sharing server, neither needing the other; the exchange server is not in any published package, and no Windows installation is required to use this web app. The Windows program\'s own page names its install choices.</p>',
         "docs_h2": "Documentation and support",
-        "docs_links": [("guide.html", "Quick-start guide"), ("privacy.html", "Privacy & permissions"), ("support.html", "Support & compatibility")],
+        "docs_links": [("guide.html", "Quick-start guide"), ("whats-new.html", "What's new"), ("privacy.html", "Privacy & permissions"), ("support.html", "Support & compatibility")],
     },
     "ru": {
-        "title": "FastMediaSorter for Web - просмотр, сортировка и обмен медиа в браузере",
-        "desc": "FastMediaSorter for Web приносит просмотр, воспроизведение, быструю сортировку по папкам и доступ к Media Exchange Server в браузер для систем, где не работают нативные программы.",
+        "title": "FastMediaSorter for Web - Сортировщик медиа в браузере",
+        "desc": "Просматривайте, воспроизводите и сортируйте медиа по папкам в браузере и подключайтесь к Media Exchange Server без установки программы.",
         "h1": "Просматривайте, сортируйте и обменивайтесь медиа в браузере.",
         "lead": "FastMediaSorter for Web приносит просмотр, воспроизведение, быструю сортировку по папкам и доступ к Media Exchange Server в браузер для систем, где не работают нативные программы.",
         "audience": "Для macOS, Linux, ChromeOS, iOS, iPadOS и всех, кто не может установить нативную программу.",
+        "demo_h2": "Краткая демонстрация",
+        "demo_caption": "Ролик без звука: открытие локальных изображений, просмотр, переключение сетки и списка, контекстная справка по F1, экран учётной записи обмена и раздел «О программе».",
+        "demo_fallback": "Ваш браузер не воспроизводит встроенный ролик MP4.",
+        "ver_label": "Последний релиз",
+        "dl_bundle_prefix": "Скачать",
+        "sums_label": "SHA256SUMS.txt",
+        "whats_new_btn": "Что нового",
         "cards": [
             ("Просмотр и воспроизведение локальных медиа", "Откройте локальную папку, чтобы смотреть фото, воспроизводить видео и аудио и запускать слайд-шоу с музыкой из отдельной папки."),
             ("Сортировка по папкам назначения", "Выберите до десяти папок назначения и нажимайте 1-9 или 0, чтобы переместить открытый файл и перейти к следующему. Файлы с тем же именем не перезаписываются.", "Перемещение файлов в папки назначения работает в Chrome и Edge на компьютере; в остальных браузерах элемент остаётся видимым и отключённым с указанием причины."),
@@ -489,14 +622,21 @@ LANDING_COPY = {
         "g4_title": "Нативные программы семейства",
         "g4_body": f'<p>Функции, требующие самой операционной системы - прослушивание порта, работа после закрытия вкладки, прямые сокеты или связь с часами - остаются в нативных программах: <a href="{FMS_A_URL}">Fast Media Sorter &amp; Organizer</a> (Android) и <a href="{FMS_WIN_URL}">Fast Media Sorter &amp; Sharing for Windows</a> (Windows) - Медиа- и файловый менеджер для Windows: сортировка фото и видео одной клавишей. Она ставится как четыре необязательные части - медиа- и файловый менеджер, локальная раздача папок по SFTP, операции с файлами по расписанию и Media Exchange Server, который вы держите сами - начиная с менеджера или с сервера раздачи папок, и ни одной из них не нужна другая; сервер обмена не входит ни в один опубликованный пакет, и для работы этого веб-приложения не нужна никакая установка на Windows. Свою страницу с вариантами установки называет сама программа для Windows.</p>',
         "docs_h2": "Документация и поддержка",
-        "docs_links": [("guide.html", "Руководство"), ("privacy.html", "Приватность и разрешения"), ("support.html", "Поддержка и совместимость")],
+        "docs_links": [("guide.html", "Руководство"), ("whats-new.html", "Что нового"), ("privacy.html", "Приватность и разрешения"), ("support.html", "Поддержка и совместимость")],
     },
     "uk": {
-        "title": "FastMediaSorter for Web - перегляд, сортування та обмін медіа в браузері",
-        "desc": "FastMediaSorter for Web приносить перегляд, відтворення, швидке сортування за теками та доступ до Media Exchange Server у браузер для систем, де не працюють нативні програми.",
+        "title": "FastMediaSorter for Web - Сортувальник медіа в браузері",
+        "desc": "Переглядайте, відтворюйте та сортуйте медіа за теками у браузері та під'єднуйтеся до Media Exchange Server без встановлення програми.",
         "h1": "Переглядайте, сортуйте та обмінюйтеся медіа в браузері.",
         "lead": "FastMediaSorter for Web приносить перегляд, відтворення, швидке сортування за теками та доступ до Media Exchange Server у браузер для систем, де не працюють нативні програми.",
         "audience": "Для macOS, Linux, ChromeOS, iOS, iPadOS та всіх, хто не може встановити нативну програму.",
+        "demo_h2": "Коротка демонстрація",
+        "demo_caption": "Відео без звуку: відкриття локальних зображень, перегляд, перемикання сітки та списку, контекстна довідка за F1, екран облікового запису обміну та розділ «Про програму».",
+        "demo_fallback": "Ваш браузер не відтворює вбудоване відео MP4.",
+        "ver_label": "Останній реліз",
+        "dl_bundle_prefix": "Завантажити",
+        "sums_label": "SHA256SUMS.txt",
+        "whats_new_btn": "Що нового",
         "cards": [
             ("Перегляд і відтворення локальних медіа", "Відкрийте локальну теку, щоб переглядати фото, відтворювати відео й аудіо та запускати слайдшоу з музикою з окремої теки."),
             ("Сортування за теками призначення", "Виберіть до десяти тек призначення і натискайте 1-9 або 0, щоб перемістити відкритий файл і перейти до наступного. Файли з тим самим іменем не перезаписуються.", "Переміщення файлів до тек призначення працює в Chrome та Edge на комп'ютері; в інших браузерах елемент лишається видимим і вимкненим із зазначенням причини."),
@@ -529,7 +669,7 @@ LANDING_COPY = {
         "g4_title": "Нативні програми сімейства",
         "g4_body": f'<p>Функції, що потребують самої операційної системи - прослуховування порту, робота після закриття вкладки, прямі сокети чи зв\'язок із годинником - залишаються в нативних програмах: <a href="{FMS_A_URL}">Fast Media Sorter &amp; Organizer</a> (Android) і <a href="{FMS_WIN_URL}">Fast Media Sorter &amp; Sharing for Windows</a> (Windows) - Медіа- та файловий менеджер для Windows: сортування фото й відео однією клавішею. Вона встановлюється як чотири необов\'язкові частини - медіа- та файловий менеджер, локальна роздача тек через SFTP, операції з файлами за розкладом і Media Exchange Server, який ви тримаєте самі - починаючи з менеджера або з сервера роздачі тек, і жодна з них не потребує іншої; сервер обміну не входить до жодного опублікованого пакета, і для роботи цього вебзастосунку не потрібна жодна установка на Windows. Свою сторінку з варіантами установки називає сама програма для Windows.</p>',
         "docs_h2": "Документація та підтримка",
-        "docs_links": [("guide.html", "Посібник"), ("privacy.html", "Приватність і дозволи"), ("support.html", "Підтримка та сумісність")],
+        "docs_links": [("guide.html", "Посібник"), ("whats-new.html", "Що нового"), ("privacy.html", "Приватність і дозволи"), ("support.html", "Підтримка та сумісність")],
     },
 }
 
@@ -552,6 +692,32 @@ def render_landing(locale: str) -> str:
     doc_btns = "\n".join(
         f'      <a class="btn" href="{href}">{html.escape(label)}</a>' for href, label in d["docs_links"]
     )
+    release_facts_html = ""
+    if LATEST_RELEASE:
+        ver = str(LATEST_RELEASE["version"])
+        rdate = str(LATEST_RELEASE["date"])
+        asset_name = str(LATEST_RELEASE["asset_name"])
+        asset_url = str(LATEST_RELEASE["asset_url"])
+        sums_url = str(LATEST_RELEASE["sums_url"])
+        size_label = str(LATEST_RELEASE["size_label"])
+        size_part = f" ({size_label})" if size_label else ""
+        sha_val = str(LATEST_RELEASE["sha256"])
+        sha_line = (
+            f'      <p class="caveat">SHA-256: <code class="sha-code">{html.escape(sha_val)}</code> '
+            f'(<a href="{html.escape(sums_url)}" target="_blank" rel="noopener noreferrer">{html.escape(d["sums_label"])}'
+            f'<span class="sr">{html.escape(c["open_new"])}</span></a>)</p>\n'
+            if sha_val else ""
+        )
+        release_facts_html = (
+            '    <div class="release-facts">\n'
+            f'      <p><strong>{html.escape(d["ver_label"])}:</strong> <code>{html.escape(ver)}</code> - {html.escape(rdate)}</p>\n'
+            f'      <div class="btn-row">\n'
+            f'        <a class="btn btn-primary" href="{html.escape(asset_url)}" target="_blank" rel="noopener noreferrer"><span>{html.escape(d["dl_bundle_prefix"])} {html.escape(asset_name)}{html.escape(size_part)}</span><span class="gi gi-external gi-mirror" aria-hidden="true"></span><span class="sr">{html.escape(c["open_new"])}</span></a>\n'
+            f'        <a class="btn" href="whats-new.html">{html.escape(d["whats_new_btn"])}</a>\n'
+            f'      </div>\n'
+            f'{sha_line}'
+            '    </div>\n'
+        )
     body = f"""<body>
 <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
 {render_header(locale, "index.html", is_landing=True)}
@@ -573,9 +739,18 @@ def render_landing(locale: str) -> str:
 {chr(10).join(cards_html)}
   </section>
 
+  <section id="demo">
+    <h2>{html.escape(d['demo_h2'])}</h2>
+    <video class="demo-video" controls muted playsinline preload="metadata" width="960" height="540" poster="{rel}assets/demo-poster.png">
+      <source src="{rel}assets/demo.mp4" type="video/mp4">
+      {html.escape(d['demo_fallback'])}
+    </video>
+    <p class="caveat">{html.escape(d['demo_caption'])}</p>
+  </section>
+
   <section id="get">
     <h2>{html.escape(d['get_h2'])}</h2>
-    <ol>
+{release_facts_html}    <ol>
 {steps_html}
     </ol>
     <div class="btn-row">
@@ -803,14 +978,15 @@ CHILD_COPY = {
     "support.html": {
         "en": {
             "title": "Support & compatibility - FastMediaSorter for Web",
-            "desc": "Contact, issue reporting, browser support floor and known platform limits.",
+            "desc": "Contact, issue reporting, response expectation, browser support floor and known platform limits.",
             "h1": "Support and compatibility",
             "intro": "Reach the author or check browser requirements and platform limits.",
             "sections": [
                 ("Contact and bug reports", [
-                    f'Email: <a href="mailto:sza@ukr.net">sza@ukr.net</a>',
+                    'Email: <a href="mailto:sza@ukr.net?subject=FastMediaSorter%20for%20Web">sza@ukr.net</a>',
                     f'GitHub Issues: <a href="{ISSUES_URL}">{ISSUES_URL}</a>',
                     "Attach the diagnostic ZIP saved from the About screen when reporting a browser or connection issue.",
+                    "Response expectation: maintained by a solo developer in spare time; bug reports and emails are answered on a best-effort basis.",
                 ]),
                 ("Platform limits", [
                     "Moving files to destination folders requires Chrome or Edge on desktop (File System Access API).",
@@ -820,14 +996,15 @@ CHILD_COPY = {
         },
         "ru": {
             "title": "Поддержка и совместимость - FastMediaSorter for Web",
-            "desc": "Контакты, сообщения об ошибках, поддерживаемые браузеры и ограничения платформы.",
+            "desc": "Контакты, сообщения об ошибках, ожидания по ответу, поддерживаемые браузеры и ограничения платформы.",
             "h1": "Поддержка и совместимость",
             "intro": "Свяжитесь с автором или проверьте требования к браузерам и ограничения платформы.",
             "sections": [
                 ("Контакты и сообщения об ошибках", [
-                    'Почта: <a href="mailto:sza@ukr.net">sza@ukr.net</a>',
+                    'Почта: <a href="mailto:sza@ukr.net?subject=FastMediaSorter%20for%20Web">sza@ukr.net</a>',
                     f'GitHub Issues: <a href="{ISSUES_URL}">{ISSUES_URL}</a>',
                     "При сообщении о сбое в браузере или подключении приложите диагностический ZIP-архив с экрана «О программе».",
+                    "Ожидания по ответу: проект поддерживается одним разработчиком в свободное время; ответы на обращения и письма даются по возможности.",
                 ]),
                 ("Ограничения платформы", [
                     "Перемещение файлов в папки назначения требует Chrome или Edge на компьютере (File System Access API).",
@@ -837,14 +1014,15 @@ CHILD_COPY = {
         },
         "uk": {
             "title": "Підтримка та сумісність - FastMediaSorter for Web",
-            "desc": "Контакти, повідомлення про помилки, підтримувані браузери та обмеження платформи.",
+            "desc": "Контакти, повідомлення про помилки, очікування щодо відповіді, підтримувані браузери та обмеження платформи.",
             "h1": "Підтримка та сумісність",
             "intro": "Зв'яжіться з автором або перевірте вимоги до браузерів та обмеження платформи.",
             "sections": [
                 ("Контакти та повідомлення про помилки", [
-                    'Пошта: <a href="mailto:sza@ukr.net">sza@ukr.net</a>',
+                    'Пошта: <a href="mailto:sza@ukr.net?subject=FastMediaSorter%20for%20Web">sza@ukr.net</a>',
                     f'GitHub Issues: <a href="{ISSUES_URL}">{ISSUES_URL}</a>',
                     "Повідомляючи про збій у браузері чи під'єднанні, додайте діагностичний ZIP-архів з екрана «Про програму».",
+                    "Очікування щодо відповіді: проєкт підтримує один розробник у вільний час; відповіді на звернення й листи надаються за можливості.",
                 ]),
                 ("Обмеження платформи", [
                     "Переміщення файлів до тек призначення потребує Chrome або Edge на комп'ютері (File System Access API).",
@@ -854,6 +1032,97 @@ CHILD_COPY = {
         },
     },
 }
+
+RELEASE_NOTES_BY_VERSION = {
+    "26.1207.1452": {
+        "en": [
+            "First public release of FastMediaSorter for Web as a static web bundle (<code>FastMediaSorter-Web-26.1207.1452.zip</code> with <code>SHA256SUMS.txt</code>).",
+            "Local files: browse folders, view images and animated images, play video and audio, run timed slideshows with separate music folders, and sort files into up to ten destination folders with keys 1-9 and 0 on desktop Chrome and Edge.",
+            "Editing and tools: image and animation editing (rotate, flip, crop, colour filters, drawing with undo), text and Markdown notes, camera/screen capture, on-device OCR and translation with verified EN/RU/UK packs, and local suite-1 <code>.fd-sec</code> containers with optional saved-source PINs.",
+            "Exchange account: join a Media Exchange Server via invitation link, view devices and resources, receive broadcasts, share the clipboard, send confirmed external-control commands, administer the server, and export a redacted local diagnostic ZIP.",
+        ],
+        "ru": [
+            "Первый публичный релиз FastMediaSorter for Web в виде статического архива (<code>FastMediaSorter-Web-26.1207.1452.zip</code> и <code>SHA256SUMS.txt</code>).",
+            "Локальные файлы: просмотр папок, изображений и анимации, воспроизведение видео и аудио, слайд-шоу с отдельной папкой музыки и сортировка в десять папок назначения клавишами 1-9 и 0 в Chrome и Edge на компьютере.",
+            "Редактирование и инструменты: редактирование изображений и анимации (поворот, отражение, обрезка, фильтры, рисование с отменой), текстовые и Markdown-заметки, захват фото/видео/звука, локальное распознавание и перевод текста с проверяемыми пакетами EN/RU/UK и локальные контейнеры <code>.fd-sec</code> (suite 1) с необязательным PIN папок.",
+            "Учётная запись обмена: вход на Media Exchange Server по приглашению, просмотр устройств и ресурсов, приём трансляций, общий буфер, внешнее управление с подтверждением, администрирование сервера и локальный диагностический ZIP-отчёт.",
+        ],
+        "uk": [
+            "Перший публічний реліз FastMediaSorter for Web у вигляді статичного архіву (<code>FastMediaSorter-Web-26.1207.1452.zip</code> та <code>SHA256SUMS.txt</code>).",
+            "Локальні файли: перегляд тек, зображень і анімації, відтворення відео й аудіо, слайдшоу з окремою текою музики та сортування до десяти тек призначення клавішами 1-9 і 0 у Chrome та Edge на комп'ютері.",
+            "Редагування та інструменти: редагування зображень і анімації (обертання, віддзеркалення, обрізання, фільтри, малювання зі скасуванням), текстові й Markdown-нотатки, захоплення фото/відео/звуку, локальне розпізнавання й переклад тексту з перевіреними пакетами EN/RU/UK та локальні контейнери <code>.fd-sec</code> (suite 1) з необов'язковим PIN тек.",
+            "Обліковий запис обміну: вхід на Media Exchange Server за запрошенням, перегляд пристроїв і ресурсів, приймання трансляцій, спільний буфер, зовнішнє керування з підтвердженням, адміністрування сервера та локальний діагностичний ZIP-звіт.",
+        ],
+    },
+}
+
+WHATS_NEW_COPY = {
+    "en": {
+        "title": "What's new - FastMediaSorter for Web",
+        "desc": "Dated release notes for FastMediaSorter for Web, rendered from the project release ledger with links to each GitHub Release and checksum.",
+        "h1": "What's new",
+        "intro": "Published versions of FastMediaSorter for Web, newest first, with links to each GitHub Release bundle and checksum file.",
+        "release_link": "GitHub Release",
+        "bundle_link": "Bundle",
+        "sums_link": "SHA256SUMS.txt",
+    },
+    "ru": {
+        "title": "Что нового - FastMediaSorter for Web",
+        "desc": "История опубликованных версий FastMediaSorter for Web из реестра релизов со ссылками на архивы и контрольные суммы.",
+        "h1": "Что нового",
+        "intro": "Опубликованные версии FastMediaSorter for Web от новых к старым со ссылками на архив каждого релиза и файл контрольных сумм.",
+        "release_link": "Релиз на GitHub",
+        "bundle_link": "Архив",
+        "sums_link": "SHA256SUMS.txt",
+    },
+    "uk": {
+        "title": "Що нового - FastMediaSorter for Web",
+        "desc": "Історія опублікованих версій FastMediaSorter for Web із реєстру релізів із посиланнями на архіви та контрольні суми.",
+        "h1": "Що нового",
+        "intro": "Опубліковані версії FastMediaSorter for Web від новіших до старіших із посиланнями на архів кожного релізу та файл контрольних сум.",
+        "release_link": "Реліз на GitHub",
+        "bundle_link": "Архів",
+        "sums_link": "SHA256SUMS.txt",
+    },
+}
+
+
+def render_whats_new(locale: str) -> str:
+    d = WHATS_NEW_COPY[locale]
+    c = COMMON[locale]
+    sec_html: list[str] = []
+    for rel in RELEASES:
+        ver = str(rel["version"])
+        rdate = str(rel["date"])
+        rel_url = str(rel["release_url"])
+        asset_url = str(rel["asset_url"])
+        asset_name = str(rel["asset_name"])
+        sums_url = str(rel["sums_url"])
+        size_label = str(rel["size_label"])
+        size_part = f" ({size_label})" if size_label else ""
+        notes = RELEASE_NOTES_BY_VERSION.get(ver, {}).get(locale, [])
+        lis = "\n".join(f"      <li>{item}</li>" for item in notes)
+        sec_html.append(
+            f'  <section id="v{html.escape(ver)}">\n'
+            f'    <h2>{html.escape(ver)} - {html.escape(rdate)}</h2>\n'
+            f'    <p><a href="{html.escape(rel_url)}" target="_blank" rel="noopener noreferrer">{html.escape(d["release_link"])} ({html.escape(str(rel["tag"]))})<span class="sr">{html.escape(c["open_new"])}</span></a>'
+            f' · <a href="{html.escape(asset_url)}" target="_blank" rel="noopener noreferrer">{html.escape(d["bundle_link"])}: {html.escape(asset_name)}{html.escape(size_part)}<span class="sr">{html.escape(c["open_new"])}</span></a>'
+            f' · <a href="{html.escape(sums_url)}" target="_blank" rel="noopener noreferrer">{html.escape(d["sums_link"])}<span class="sr">{html.escape(c["open_new"])}</span></a></p>\n'
+            f'    <ul>\n{lis}\n    </ul>\n'
+            '  </section>'
+        )
+    body = f"""<body>
+<div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+{render_header(locale, "whats-new.html", is_landing=False)}
+<main class="wrap">
+  <section class="hero">
+    <h1>{html.escape(d['h1'])}</h1>
+    <p class="lead">{html.escape(d['intro'])}</p>
+  </section>
+{chr(10).join(sec_html)}
+</main>
+{render_footer(locale, is_landing=False)}"""
+    return render_head(locale, "whats-new.html", d["title"], d["desc"]) + "\n" + body
 
 
 def render_child(locale: str, page: str) -> str:
@@ -907,7 +1176,7 @@ def write_extras() -> None:
     pages = []
     for locale in ("en", "ru", "uk"):
         prefix = COMMON[locale]["prefix"]
-        for page in ("index.html", "privacy.html", "guide.html", "support.html"):
+        for page in SITE_PAGES:
             pages.append((f"docs/{prefix}{page}", page_url(locale, page)))
     rows = "\n".join(
         f"  <url><loc>{loc}</loc><lastmod>{git_lastmod(ROOT / rel)}</lastmod></url>"
@@ -943,8 +1212,9 @@ def main() -> int:
         (out_dir / "index.html").write_text(render_landing(locale) + "\n", encoding="utf-8", newline="\n")
         for page in ("privacy.html", "guide.html", "support.html"):
             (out_dir / page).write_text(render_child(locale, page) + "\n", encoding="utf-8", newline="\n")
+        (out_dir / "whats-new.html").write_text(render_whats_new(locale) + "\n", encoding="utf-8", newline="\n")
     write_extras()
-    print("SITE: generated 12 HTML pages, sitemap.xml, robots.txt and the IndexNow key under docs/")
+    print(f"SITE: generated {len(SITE_PAGES) * 3} HTML pages, sitemap.xml, robots.txt and the IndexNow key under docs/")
     return 0
 
 

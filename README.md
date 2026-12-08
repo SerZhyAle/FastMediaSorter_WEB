@@ -4,9 +4,12 @@ FastMediaSorter for Web brings browsing, playback, quick folder sorting and Medi
 
 - **Product page:** [serzhyale.github.io/FastMediaSorter_WEB](https://serzhyale.github.io/FastMediaSorter_WEB/) ([RU](https://serzhyale.github.io/FastMediaSorter_WEB/ru/) · [UK](https://serzhyale.github.io/FastMediaSorter_WEB/uk/))
 - **Guide:** [Quick-start guide](https://serzhyale.github.io/FastMediaSorter_WEB/guide.html)
+- **What's new:** [Release notes](https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html)
 - **Privacy:** [Privacy & permissions](https://serzhyale.github.io/FastMediaSorter_WEB/privacy.html)
 - **Support:** [Support & compatibility](https://serzhyale.github.io/FastMediaSorter_WEB/support.html)
 - **Releases:** [GitHub Releases](https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/latest)
+
+![FastMediaSorter for Web silent walkthrough](docs/assets/demo.gif)
 
 ## Your own files
 

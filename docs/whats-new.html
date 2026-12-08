@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>What&#x27;s new - FastMediaSorter for Web</title>
+<meta name="description" content="Dated release notes for FastMediaSorter for Web, rendered from the project release ledger with links to each GitHub Release and checksum.">
+<link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html">
+<link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html">
+<link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_WEB/ru/whats-new.html">
+<link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_WEB/uk/whats-new.html">
+<link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html">
+<meta property="og:title" content="What&#x27;s new - FastMediaSorter for Web">
+<meta property="og:description" content="Dated release notes for FastMediaSorter for Web, rendered from the project release ledger with links to each GitHub Release and checksum.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="uk_UA">
+<meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_WEB/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="What&#x27;s new - FastMediaSorter for Web">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="What&#x27;s new - FastMediaSorter for Web">
+<meta name="twitter:description" content="Dated release notes for FastMediaSorter for Web, rendered from the project release ledger with links to each GitHub Release and checksum.">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_WEB/assets/og-image.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "What's new - FastMediaSorter for Web",
+  "description": "Dated release notes for FastMediaSorter for Web, rendered from the project release ledger with links to each GitHub Release and checksum.",
+  "url": "https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html",
+  "inLanguage": "en",
+  "isPartOf": "https://serzhyale.github.io/FastMediaSorter_WEB/",
+  "dateModified": "2026-12-08",
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://serzhyale.github.io/FastMediaSorter_WEB/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "What's new - FastMediaSorter for Web",
+        "item": "https://serzhyale.github.io/FastMediaSorter_WEB/whats-new.html"
+      }
+    ]
+  }
+}
+</script>
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="assets/favicon-dark.ico" sizes="16x16 32x32 48x48" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
+<link rel="mask-icon" href="assets/pinned-tab.svg" color="#0E66CC">
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),h=document.documentElement;
+  
+  var th=q.get('theme');if(th!=='light'&&th!=='dark'){try{th=localStorage.getItem('sza-theme')}catch(e){}}if(th!=='light'&&th!=='dark')th=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  h.setAttribute('data-theme',th);
+  var pr=q.get('profile');if(pr!=='pointer'&&pr!=='touch')pr=matchMedia('(pointer: coarse)').matches?'touch':'pointer';
+  h.setAttribute('data-ui-profile',pr);
+})();
+</script>
+<link rel="stylesheet" href="styles/fonts.css">
+<link rel="stylesheet" href="styles/sza-kit.css">
+<style>
+  body{padding-bottom:4rem}
+  .wrap{padding:0 var(--gutter);position:relative;z-index:1}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr));gap:1rem;margin:1rem 0 1.5rem}
+  .card{border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;background:var(--card)}
+  .card h2,.card h3{margin-top:0;font-size:1.05rem}
+  .card p:last-child{margin-bottom:0}
+  .caveat{color:var(--muted);font-size:.9rem;margin-top:.5rem}
+  .demo-video{display:block;width:100%;max-width:960px;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);background:#0d1320;margin:.75rem 0}
+  .release-facts{border:1px solid var(--border);border-radius:var(--radius-sm);padding:.85rem 1rem;background:var(--card);margin:1rem 0}
+  .release-facts p{margin:.35rem 0}
+  .sha-code{word-break:break-all;font-size:.82rem}
+  .table-wrap{overflow-x:auto;margin:1rem 0}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
+  th{color:var(--text-2);font-family:var(--font-heading)}
+  .inline-mark{width:20px;height:20px;vertical-align:text-bottom;margin-inline-end:.35rem}
+  .product-icon{color-scheme:dark}
+  html[data-theme="light"] .product-icon{color-scheme:light}
+  .footer-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
+  .footer-meta a{color:inherit}
+</style>
+</head>
+<body>
+<div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+<header class="site-header">
+  <a class="brand" href="./">FastMediaSorter for Web</a>
+  <a class="btn btn-ghost" href="guide.html">Guide</a>
+  <div class="seg" role="group" aria-label="Language">
+    <a href="ru/whats-new.html" data-set-lang="ru" aria-pressed="false">RU</a><a href="whats-new.html" data-set-lang="en" aria-pressed="true">EN</a><a href="uk/whats-new.html" data-set-lang="ua" aria-pressed="false">UA</a>
+  </div>
+  <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
+  
+</header>
+<main class="wrap">
+  <section class="hero">
+    <h1>What&#x27;s new</h1>
+    <p class="lead">Published versions of FastMediaSorter for Web, newest first, with links to each GitHub Release bundle and checksum file.</p>
+  </section>
+  <section id="v26.1207.1452">
+    <h2>26.1207.1452 - 2026-12-07</h2>
+    <p><a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/tag/v26.1207.1452" target="_blank" rel="noopener noreferrer">GitHub Release (v26.1207.1452)<span class="sr">, Open in new window</span></a> · <a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/download/v26.1207.1452/FastMediaSorter-Web-26.1207.1452.zip" target="_blank" rel="noopener noreferrer">Bundle: FastMediaSorter-Web-26.1207.1452.zip (7.5 MB)<span class="sr">, Open in new window</span></a> · <a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/download/v26.1207.1452/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt<span class="sr">, Open in new window</span></a></p>
+    <ul>
+      <li>First public release of FastMediaSorter for Web as a static web bundle (<code>FastMediaSorter-Web-26.1207.1452.zip</code> with <code>SHA256SUMS.txt</code>).</li>
+      <li>Local files: browse folders, view images and animated images, play video and audio, run timed slideshows with separate music folders, and sort files into up to ten destination folders with keys 1-9 and 0 on desktop Chrome and Edge.</li>
+      <li>Editing and tools: image and animation editing (rotate, flip, crop, colour filters, drawing with undo), text and Markdown notes, camera/screen capture, on-device OCR and translation with verified EN/RU/UK packs, and local suite-1 <code>.fd-sec</code> containers with optional saved-source PINs.</li>
+      <li>Exchange account: join a Media Exchange Server via invitation link, view devices and resources, receive broadcasts, share the clipboard, send confirmed external-control commands, administer the server, and export a redacted local diagnostic ZIP.</li>
+    </ul>
+  </section>
+</main>
+<footer class="site-footer wrap">
+
+  <div class="footer-meta">
+    <span>Author: <a href="https://sza.od.ua">SZA</a></span>
+    <a href="https://github.com/SerZhyAle">GitHub: SerZhyAle</a>
+    <span>Contact: <a href="mailto:sza@ukr.net?subject=FastMediaSorter%20for%20Web">sza@ukr.net</a></span>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/issues">Issues</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="guide.html">Guide</a>
+    <a href="whats-new.html">What&#x27;s new</a>
+    <a href="support.html">Support</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/blob/main/LICENSE">MIT License</a>
+  </div>
+</footer>
+<button type="button" class="to-top show" id="toTop" aria-label="Scroll to top" title="Scroll to top"><span class="gi gi-top" aria-hidden="true"></span></button>
+<script>
+(function(){
+  var h=document.documentElement;
+  document.querySelectorAll('[data-set-lang]').forEach(function(a){
+    a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',a.getAttribute('data-set-lang'))}catch(e){}});
+  });
+  var tb=document.getElementById('themeBtn');
+  function syncThemeLabel(){
+    var label=h.getAttribute('data-theme')==='light'?"Switch to dark theme":"Switch to light theme";
+    tb.setAttribute('aria-label',label);tb.setAttribute('title',label);
+  }
+  if(tb)syncThemeLabel();
+  if(tb)tb.addEventListener('click',function(){
+    var n=h.getAttribute('data-theme')==='light'?'dark':'light';
+    h.setAttribute('data-theme',n);
+    syncThemeLabel();
+    try{localStorage.setItem('sza-theme',n)}catch(e){}
+  });
+  var tt=document.getElementById('toTop');
+  if(tt)tt.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'})});
+})();
+</script>
+</body>
+</html>

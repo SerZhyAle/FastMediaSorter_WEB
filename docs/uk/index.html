@@ -4,38 +4,60 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
-<title>FastMediaSorter for Web - перегляд, сортування та обмін медіа в браузері</title>
-<meta name="description" content="FastMediaSorter for Web приносить перегляд, відтворення, швидке сортування за теками та доступ до Media Exchange Server у браузер для систем, де не працюють нативні програми.">
+<title>FastMediaSorter for Web - Сортувальник медіа в браузері</title>
+<meta name="description" content="Переглядайте, відтворюйте та сортуйте медіа за теками у браузері та під&#x27;єднуйтеся до Media Exchange Server без встановлення програми.">
 <link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_WEB/uk/">
 <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_WEB/">
 <link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_WEB/ru/">
 <link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_WEB/uk/">
 <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_WEB/">
-<meta property="og:title" content="FastMediaSorter for Web - перегляд, сортування та обмін медіа в браузері">
-<meta property="og:description" content="FastMediaSorter for Web приносить перегляд, відтворення, швидке сортування за теками та доступ до Media Exchange Server у браузер для систем, де не працюють нативні програми.">
+<meta property="og:title" content="FastMediaSorter for Web - Сортувальник медіа в браузері">
+<meta property="og:description" content="Переглядайте, відтворюйте та сортуйте медіа за теками у браузері та під&#x27;єднуйтеся до Media Exchange Server без встановлення програми.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_WEB/uk/">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
 <meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_WEB/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="FastMediaSorter for Web - перегляд, сортування та обмін медіа в браузері">
+<meta property="og:image:alt" content="FastMediaSorter for Web - Сортувальник медіа в браузері">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="FastMediaSorter for Web - Сортувальник медіа в браузері">
+<meta name="twitter:description" content="Переглядайте, відтворюйте та сортуйте медіа за теками у браузері та під&#x27;єднуйтеся до Media Exchange Server без встановлення програми.">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_WEB/assets/og-image.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   "name": "FastMediaSorter for Web",
   "url": "https://serzhyale.github.io/FastMediaSorter_WEB/uk/",
-  "description": "FastMediaSorter for Web приносить перегляд, відтворення, швидке сортування за теками та доступ до Media Exchange Server у браузер для систем, де не працюють нативні програми.",
+  "description": "Переглядайте, відтворюйте та сортуйте медіа за теками у браузері та під'єднуйтеся до Media Exchange Server без встановлення програми.",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Web",
   "isAccessibleForFree": true,
   "inLanguage": "uk",
+  "downloadUrl": "https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/latest",
+  "license": "https://github.com/SerZhyAle/FastMediaSorter_WEB/blob/main/LICENSE",
+  "author": {
+    "@type": "Person",
+    "name": "SZA",
+    "url": "https://sza.od.ua/",
+    "sameAs": [
+      "https://github.com/SerZhyAle"
+    ]
+  },
+  "softwareHelp": "https://serzhyale.github.io/FastMediaSorter_WEB/uk/guide.html",
+  "releaseNotes": "https://serzhyale.github.io/FastMediaSorter_WEB/uk/whats-new.html",
+  "privacyPolicy": "https://serzhyale.github.io/FastMediaSorter_WEB/uk/privacy.html",
   "offers": {
     "@type": "Offer",
     "price": "0",
     "priceCurrency": "USD"
-  }
+  },
+  "softwareVersion": "26.1207.1452",
+  "dateModified": "2026-12-07",
+  "datePublished": "2026-12-07"
 }
 </script>
 <link rel="icon" href="../assets/favicon.ico" sizes="16x16 32x32 48x48">
@@ -63,6 +85,10 @@
   .card h2,.card h3{margin-top:0;font-size:1.05rem}
   .card p:last-child{margin-bottom:0}
   .caveat{color:var(--muted);font-size:.9rem;margin-top:.5rem}
+  .demo-video{display:block;width:100%;max-width:960px;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);background:#0d1320;margin:.75rem 0}
+  .release-facts{border:1px solid var(--border);border-radius:var(--radius-sm);padding:.85rem 1rem;background:var(--card);margin:1rem 0}
+  .release-facts p{margin:.35rem 0}
+  .sha-code{word-break:break-all;font-size:.82rem}
   .table-wrap{overflow-x:auto;margin:1rem 0}
   table{width:100%;border-collapse:collapse;font-size:.92rem}
   th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--border);vertical-align:top}
@@ -108,8 +134,25 @@
     <article class="card"><h2>Розпізнавання та переклад тексту на зображеннях</h2><p>Натисніть T на зображенні, щоб прочитати текст і накласти переклад поверх нього в кольорах самого зображення, або перетворіть фото чи знімок екрана на текст і збережіть його у .txt. Розпізнавання та переклад виконуються на вашому пристрої.</p><p class="caveat">Мовні пакети для англійської, російської та української завантажуються на ваш запит; їхні адреси названо на сторінці приватності.</p></article>
   </section>
 
+  <section id="demo">
+    <h2>Коротка демонстрація</h2>
+    <video class="demo-video" controls muted playsinline preload="metadata" width="960" height="540" poster="../assets/demo-poster.png">
+      <source src="../assets/demo.mp4" type="video/mp4">
+      Ваш браузер не відтворює вбудоване відео MP4.
+    </video>
+    <p class="caveat">Відео без звуку: відкриття локальних зображень, перегляд, перемикання сітки та списку, контекстна довідка за F1, екран облікового запису обміну та розділ «Про програму».</p>
+  </section>
+
   <section id="get">
     <h2>Початок роботи</h2>
+    <div class="release-facts">
+      <p><strong>Останній реліз:</strong> <code>26.1207.1452</code> - 2026-12-07</p>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/download/v26.1207.1452/FastMediaSorter-Web-26.1207.1452.zip" target="_blank" rel="noopener noreferrer"><span>Завантажити FastMediaSorter-Web-26.1207.1452.zip (7.5 MB)</span><span class="gi gi-external gi-mirror" aria-hidden="true"></span><span class="sr">, відкриється в новому вікні</span></a>
+        <a class="btn" href="whats-new.html">Що нового</a>
+      </div>
+      <p class="caveat">SHA-256: <code class="sha-code">383861634a675197b352d19528b507ee2612cf7f011953b26e9c7a5ea822e0c3</code> (<a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/download/v26.1207.1452/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt<span class="sr">, відкриється в новому вікні</span></a>)</p>
+    </div>
     <ol>
       <li>Завантажте останній релізний архів у GitHub Releases або роздавайте статичну теку <code>web/</code> з вашого Media Exchange Server (<code>webDir</code>) чи будь-якого статичного HTTPS-хостингу.</li>
       <li>Відкрийте застосунок у Chrome, Edge, Firefox, Safari або Samsung Internet.</li>
@@ -151,6 +194,7 @@
     <h2>Документація та підтримка</h2>
     <div class="btn-row">
       <a class="btn" href="guide.html">Посібник</a>
+      <a class="btn" href="whats-new.html">Що нового</a>
       <a class="btn" href="privacy.html">Приватність і дозволи</a>
       <a class="btn" href="support.html">Підтримка та сумісність</a>
     </div>
@@ -178,9 +222,11 @@
   <div class="footer-meta">
     <span>Автор: <a href="https://sza.od.ua">SZA</a></span>
     <a href="https://github.com/SerZhyAle">GitHub: SerZhyAle</a>
-    <span>Контакт: <a href="mailto:sza@ukr.net">sza@ukr.net</a></span>
+    <span>Контакт: <a href="mailto:sza@ukr.net?subject=FastMediaSorter%20for%20Web">sza@ukr.net</a></span>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/issues">Помилки (Issues)</a>
     <a href="privacy.html">Приватність</a>
     <a href="guide.html">Посібник</a>
+    <a href="whats-new.html">Що нового</a>
     <a href="support.html">Підтримка</a>
     <a href="https://github.com/SerZhyAle/FastMediaSorter_WEB/blob/main/LICENSE">Ліцензія MIT</a>
   </div>
