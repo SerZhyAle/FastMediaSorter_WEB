@@ -1,6 +1,8 @@
 // Interface strings for extended player features (rows 69-73, 75-79, 157-159) in EN, RU and UK.
 // Checked by tools/locale-parity.py.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     openUrl: 'Open URL..',
@@ -136,6 +138,26 @@ const dictionaries = Object.freeze({
     vrHudPrev: 'Prev',
     vrHudNext: 'Next',
     vrHudExit: 'Exit VR',
+    animControlsLabel: 'Animation controls',
+    animLoading: 'Loading animation frames..',
+    animPlay: 'Play',
+    animPause: 'Pause',
+    animStepBack: 'Previous frame',
+    animStepForward: 'Next frame',
+    animSpeedLabel: 'Speed',
+    animFrameScrub: 'Frame position',
+    animFrameCounter: 'Frame {current} / {total}',
+    animSaveFrame: 'Save frame',
+    animExportAll: 'Export all frames',
+    animExportCancel: 'Cancel',
+    animExportProgress: 'Exporting frame {done} of {total}..',
+    animFrameSaved: 'Saved frame as {name}.',
+    animFrameSaveFailed: 'Could not save the current frame.',
+    animExportSaved: 'Exported {count} frames to {name}.',
+    animExportCancelled: 'Frame export cancelled.',
+    animExportFailed: 'Could not export animation frames.',
+    animWebpUnsupported: 'Animated WebP frame controls require Chrome, Edge, or Firefox. The animation still plays normally.',
+    animDecodeUnsupported: 'Frame controls are unavailable for this animation in this browser. The animation still plays normally.',
   }),
   ru: Object.freeze({
     openUrl: 'Открыть URL..',
@@ -271,6 +293,26 @@ const dictionaries = Object.freeze({
     vrHudPrev: 'Пред.',
     vrHudNext: 'След.',
     vrHudExit: 'Выйти из VR',
+    animControlsLabel: 'Управление анимацией',
+    animLoading: 'Загрузка кадров анимации..',
+    animPlay: 'Воспроизвести',
+    animPause: 'Пауза',
+    animStepBack: 'Предыдущий кадр',
+    animStepForward: 'Следующий кадр',
+    animSpeedLabel: 'Скорость',
+    animFrameScrub: 'Позиция кадра',
+    animFrameCounter: 'Кадр {current} / {total}',
+    animSaveFrame: 'Сохранить кадр',
+    animExportAll: 'Экспорт всех кадров',
+    animExportCancel: 'Отмена',
+    animExportProgress: 'Экспорт кадра {done} из {total}..',
+    animFrameSaved: 'Кадр сохранён как {name}.',
+    animFrameSaveFailed: 'Не удалось сохранить текущий кадр.',
+    animExportSaved: 'Экспортировано кадров: {count}, файл {name}.',
+    animExportCancelled: 'Экспорт кадров отменён.',
+    animExportFailed: 'Не удалось экспортировать кадры анимации.',
+    animWebpUnsupported: 'Управление кадрами анимированного WebP требует Chrome, Edge или Firefox. Анимация продолжает воспроизводиться.',
+    animDecodeUnsupported: 'Управление кадрами для этой анимации недоступно в этом браузере. Анимация продолжает воспроизводиться.',
   }),
   uk: Object.freeze({
     openUrl: 'Відкрити URL..',
@@ -406,11 +448,31 @@ const dictionaries = Object.freeze({
     vrHudPrev: 'Попер.',
     vrHudNext: 'Наст.',
     vrHudExit: 'Вийти з VR',
+    animControlsLabel: 'Керування анімацією',
+    animLoading: 'Завантаження кадрів анімації..',
+    animPlay: 'Відтворити',
+    animPause: 'Пауза',
+    animStepBack: 'Попередній кадр',
+    animStepForward: 'Наступний кадр',
+    animSpeedLabel: 'Швидкість',
+    animFrameScrub: 'Позиція кадра',
+    animFrameCounter: 'Кадр {current} / {total}',
+    animSaveFrame: 'Зберегти кадр',
+    animExportAll: 'Експорт усіх кадрів',
+    animExportCancel: 'Скасувати',
+    animExportProgress: 'Експорт кадра {done} із {total}..',
+    animFrameSaved: 'Кадр збережено як {name}.',
+    animFrameSaveFailed: 'Не вдалося зберегти поточний кадр.',
+    animExportSaved: 'Експортовано кадрів: {count}, файл {name}.',
+    animExportCancelled: 'Експорт кадрів скасовано.',
+    animExportFailed: 'Не вдалося експортувати кадри анімації.',
+    animWebpUnsupported: 'Керування кадрами анімованого WebP потребує Chrome, Edge або Firefox. Анімація й далі відтворюється.',
+    animDecodeUnsupported: 'Керування кадрами для цієї анімації недоступне в цьому браузері. Анімація й далі відтворюється.',
   }),
 });
 
 export function getPlayerStrings(language) {
-  return dictionaries[language] ?? dictionaries.en;
+  return getLoadedDomainStrings('player', language, dictionaries);
 }
 
 export function missingPlayerKeys() {

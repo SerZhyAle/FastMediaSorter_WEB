@@ -13,11 +13,11 @@ import {
 } from '../web/data/device-key-store.js';
 import { log } from '../web/data/log.js';
 
-const declaredChecks = 26;
+const declaredChecks = 28;
 // The key store's IndexedDB work does not advance the headless virtual clock (tests/smoke.ps1).
 const smokeClock = 'real';
-// SHA-256 of DEVICE-EXCHANGE vectors/e2e-v1.json in the catalog, read 2026-12-01 (contract 1.24, item GV).
-const vectorSha256 = '961de699ac475eea32b416aa8f773c7ac1f97df2dcbadd008a1716a9f3710fe3';
+// SHA-256 of DEVICE-EXCHANGE vectors/e2e-v1.json in the catalog (contract 1.30, item HK).
+const vectorSha256 = 'bd979a809d37084befd4416ac28471b69304eee3924ae36853973ec3dc101b5c';
 const results = document.getElementById('results');
 const lines = [];
 const errorTexts = [];

@@ -173,23 +173,26 @@ export function openAnimationVideoDialog({
   }
 
   const dialog = element('div', {
-    class: 'editor-modal',
+    class: 'editor-modal uk-dialog',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-label': es.videoConvertTitle,
+    'data-width': 'medium',
   }, [
-    element('div', { class: 'editor-header' }, [
-      element('h2', { class: 'editor-title', text: es.videoConvertTitle }),
+    element('div', { class: 'editor-header uk-dialog-caption' }, [
+      element('h2', { class: 'editor-title uk-dialog-title', text: es.videoConvertTitle }),
       closeBtn,
     ]),
-    detection.hasAlpha ? element('p', { class: 'editor-note-banner', text: es.videoAlphaWarning }) : null,
-    detection.hasAlpha ? element('div', { class: 'local-field' }, [element('label', { for: 'video-bg-color', text: es.videoBgLabel }), colorInput]) : null,
-    confirmNote,
-    statusLine,
-    element('div', { class: 'command-row' }, [closeBtn, startBtn]),
+    element('div', { class: 'uk-dialog-body' }, [
+      detection.hasAlpha ? element('p', { class: 'editor-note-banner', text: es.videoAlphaWarning }) : null,
+      detection.hasAlpha ? element('div', { class: 'local-field' }, [element('label', { for: 'video-bg-color', text: es.videoBgLabel }), colorInput]) : null,
+      confirmNote,
+      statusLine,
+    ]),
+    element('div', { class: 'command-row uk-answer-row' }, [closeBtn, startBtn]),
   ]);
 
-  const backdrop = element('div', { class: 'editor-modal-backdrop' }, [dialog]);
+  const backdrop = element('div', { class: 'editor-modal-backdrop uk-dialog-overlay', 'data-open': '' }, [dialog]);
   dialog.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();

@@ -89,7 +89,7 @@ function systemInfoBlock({ diagnostics, capabilities, settingsStrings, actions }
       const rows = sec.fields.map((field) => element('li', { class: 'sysinfo-field-row', 'data-field-id': field.id }, [
         element('div', { class: 'sysinfo-field-text' }, [
           element('span', { class: 'sysinfo-field-label', text: settingsStrings[field.labelKey] ?? field.labelKey }),
-          element('span', { class: 'sysinfo-field-value', text: field.maskedValue }),
+          element('bdi', { class: 'sysinfo-field-value', dir: 'ltr', text: field.maskedValue }),
         ]),
         commandButton({
           id: `sysinfo.copyField.${field.id}`,
@@ -113,7 +113,7 @@ function systemInfoBlock({ diagnostics, capabilities, settingsStrings, actions }
               onActivate: () => actions.copySystemInfoSection(sec.id),
             }),
           ]),
-          element('ul', { class: 'sysinfo-field-list' }, rows),
+          element('ul', { class: 'sysinfo-field-list uk-list-frame' }, rows),
         ],
       }));
     }
@@ -238,7 +238,7 @@ function usageStatsBlock({ diagnostics, capabilities, settingsStrings, actions }
       : (row.formatted ?? String(row.value));
     return element('li', { class: 'sysinfo-field-row' }, [
       element('span', { class: 'sysinfo-field-label', text: labels[row.key] ?? row.key }),
-      element('span', { class: 'sysinfo-field-value', text: val }),
+      element('bdi', { class: 'sysinfo-field-value', dir: 'ltr', text: val }),
     ]);
   });
 
@@ -250,7 +250,7 @@ function usageStatsBlock({ diagnostics, capabilities, settingsStrings, actions }
       title: labels[cat.id] ?? cat.id,
       expanded: true,
       body: [
-        element('ul', { class: 'sysinfo-field-list' }, cat.rows.map((r) => element('li', { class: 'sysinfo-field-row' }, [
+        element('ul', { class: 'sysinfo-field-list uk-list-frame' }, cat.rows.map((r) => element('li', { class: 'sysinfo-field-row' }, [
           element('span', { class: 'sysinfo-field-label', text: labels[r.key] ?? r.key }),
           element('span', { class: 'sysinfo-field-value', text: String(r.count) }),
         ]))),
@@ -286,7 +286,7 @@ function usageStatsBlock({ diagnostics, capabilities, settingsStrings, actions }
       id: 'stats-baseline-group',
       title: settingsStrings.statsBaselineTitle,
       expanded: true,
-      body: [element('ul', { class: 'sysinfo-field-list' }, baselineRows)],
+      body: [element('ul', { class: 'sysinfo-field-list uk-list-frame' }, baselineRows)],
     }),
     categoryNodes.length > 0
       ? element('div', { class: 'stats-categories' }, categoryNodes)

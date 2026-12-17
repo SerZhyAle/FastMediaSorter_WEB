@@ -1,7 +1,16 @@
 import { saveBytes } from '../data/file-download.js';
 import { log } from '../data/log.js';
-import { createZip } from '../data/zip-store.js';
+import { getCompareStrings } from '../app/compare-strings.js';
+import { getLocalFilterStrings } from '../app/local-filter-strings.js';
+import { countActiveMetaFilters, hasAnyActiveFilter } from '../app/metadata-filter.js';
 import { commandButton, element, glyph, markUnavailable } from './components.js';
+import {
+  attachManualReorder,
+  buildEmptyFiltersNotice,
+  buildMetaFiltersPanel,
+  hasReorderDragType,
+  syncMetaFiltersPanel,
+} from './local-filters-panel.js';
 import {
   buildBatchRenameDialog,
   buildConfirmActionDialog,
@@ -15,8 +24,10 @@ import {
   buildLocalOptionsPanel,
   buildRecentPanel,
   computeSwipeState,
+  downloadFilesList,
   rectsIntersect,
 } from './local-panels.js';
+import { createCompareView } from './compare-view.js';
 import { createTextEditorSession } from '../app/text-editor.js';
 import { getSecureStrings } from '../app/secure-strings.js';
 import { getSharingStrings } from '../app/sharing-strings.js';
@@ -93,6 +104,9 @@ export function createLocalView({
   onConsumePendingIncoming = null,
 }) {
   const { state } = browser;
+  const s = { ...strings, ...getLocalFilterStrings(locale()) };
+  strings = s;
+  const compareStrings = getCompareStrings(locale());
   const secStr = secureStrings ?? getSecureStrings(locale());
   const shStr = sharingStrings ?? getSharingStrings(locale());
   const fdsec = localSecurity?.fdsec ?? null;
@@ -107,7 +121,8 @@ export function createLocalView({
     wakeLock,
     backdropStore,
     slots,
-    strings,
+    strings: s,
+    compareStrings,
     editorStrings,
     readerStrings,
     getDecodeCacheBudgetMb,
@@ -138,6 +153,7 @@ export function createLocalView({
       const entry = browser.current();
       if (entry) fileOps?.trashEntries([entry]);
     },
+    onCompareWithNext: (entry) => browser.compare?.openWithNext(entry),
     onSendCurrent: (entry) => openSendToForEntries([entry]),
     sharingStrings: shStr,
   });
@@ -231,12 +247,39 @@ export function createLocalView({
     element('option', { value: 'name', text: strings.sortName }),
     element('option', { value: 'date', text: strings.sortDate }),
     element('option', { value: 'size', text: strings.sortSize }),
+    element('option', { value: 'shuffle', text: strings.sortShuffle }),
+    element('option', { value: 'manual', text: strings.sortManual }),
   ]);
   sortSelect.addEventListener('change', () => browser.setSort(sortSelect.value));
+  const reshuffleBtn = commandButton({
+    id: 'local.reshuffle',
+    label: strings.reshuffleAction,
+    glyphMeaning: 'media.random',
+    rank: 'secondary',
+    onActivate: () => browser.reshuffle(),
+  });
   const reverse = element('input', { type: 'checkbox', id: 'local-reverse', class: 'boolean-check' });
   reverse.addEventListener('change', () => browser.setDescending(reverse.checked));
   const filter = element('input', { type: 'search', id: 'local-filter', class: 'text-field', autocomplete: 'off', spellcheck: 'false' });
   filter.addEventListener('input', () => browser.setFilter(filter.value));
+  const favouritesCheck = element('input', { type: 'checkbox', id: 'local-favourites-only', class: 'boolean-check' });
+  favouritesCheck.addEventListener('change', () => browser.setFavouritesOnly(favouritesCheck.checked));
+  const favouritesCaption = element('span', { text: strings.favouritesOnly });
+  const favouritesToggle = element('label', { class: 'choice-option local-favourites-toggle', for: 'local-favourites-only' }, [
+    favouritesCheck,
+    glyph('action.favorite'),
+    favouritesCaption,
+  ]);
+  const moreFiltersBtn = commandButton({
+    id: 'local.moreFilters',
+    label: strings.moreFilters,
+    glyphMeaning: 'action.filter',
+    rank: 'secondary',
+    attributes: { 'aria-expanded': 'false' },
+    onActivate: () => browser.setMetaPanelOpen(!state.metaPanelOpen),
+  });
+  const metaHost = element('div', { class: 'local-meta-host' });
+  const emptyHost = element('div', { class: 'local-empty-host' });
   const modeInputs = ['grid', 'list'].map((mode) => {
     const input = element('input', { type: 'radio', name: 'local-mode', id: `local-mode-${mode}`, value: mode });
     input.addEventListener('change', () => { if (input.checked) browser.setMode(mode); });
@@ -251,8 +294,11 @@ export function createLocalView({
   const choices = element('div', { class: 'local-choices' }, [
     element('fieldset', { class: 'choice-group' }, [element('legend', { class: 'choice-legend', text: strings.viewLegend }), element('div', { class: 'choice-options' }, modeInputs)]),
     element('div', { class: 'local-field' }, [element('label', { for: 'local-sort', text: strings.sortBy }), sortSelect]),
+    reshuffleBtn,
     element('label', { class: 'choice-option', for: 'local-reverse' }, [reverse, element('span', { text: strings.reverseOrder })]),
     element('div', { class: 'local-field' }, [element('label', { for: 'local-filter', text: strings.filterByName }), filter]),
+    favouritesToggle,
+    moreFiltersBtn,
     element('fieldset', { class: 'choice-group' }, [element('legend', { class: 'choice-legend', text: strings.kindsLegend }), element('div', { class: 'choice-options' }, kindInputs)]),
   ]);
 
@@ -262,36 +308,17 @@ export function createLocalView({
   const listWrap = element('div', { class: 'local-list-wrap' }, [list, selectionBand]);
   const listPane = element('div', { class: 'local-browse' }, [path, batchHost, listWrap]);
   const body = element('div', { class: 'local-body' }, [listPane, viewer.node]);
+  const compareView = browser.compare ? createCompareView({
+    browser, compare: browser.compare, sorter, fileOps, slots, strings: s, compareStrings, locale, format, destinationSlot,
+  }) : null;
   const root = element('div', { class: 'local' }, [
     element('p', { class: 'explanation', text: strings.dropHint }),
-    openRow, launchBanner, recentHost, opsBarHost, optionsHost, readOnly, actionNotice, choices, status, confirmHost, dialogHost, body,
+    openRow, launchBanner, recentHost, opsBarHost, optionsHost, readOnly, actionNotice, choices, metaHost, status, emptyHost, confirmHost, dialogHost, compareView?.node, body,
   ]);
 
   function setNotice(text) {
     actionNotice.textContent = text || '';
     actionNotice.hidden = !text;
-  }
-
-  async function downloadFilesList(files, zipName = 'selected-files.zip') {
-    if (!files || files.length === 0) return { ok: false };
-    try {
-      if (files.length === 1) {
-        const file = files[0];
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        saveBytes(file.name, bytes, file.type || 'application/octet-stream');
-        return { ok: true, name: file.name };
-      }
-      const packed = [];
-      for (const file of files) {
-        packed.push({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) });
-      }
-      if (packed.length === 0) return { ok: false };
-      saveBytes(zipName, createZip(packed), 'application/zip');
-      return { ok: true, name: zipName };
-    } catch (error) {
-      log.warn(`batch download failed (${error && error.name})`);
-      return { ok: false };
-    }
   }
 
   async function downloadSelected(entries) {
@@ -522,15 +549,15 @@ export function createLocalView({
     });
     textView = createTextEditorView({ session: textSession, editorStrings, onClose: close });
     const modal = element('div', {
-      class: 'editor-modal',
+      class: 'editor-modal uk-dialog',
       role: 'dialog',
       'aria-modal': 'true',
       'aria-label': editorStrings.newNote,
     }, [
-      element('h2', { class: 'editor-title', text: editorStrings.newNote }),
+      element('h2', { class: 'editor-title uk-dialog-title', text: editorStrings.newNote }),
       textView.root,
     ]);
-    backdrop = element('div', { class: 'editor-modal-backdrop' }, [modal]);
+    backdrop = element('div', { class: 'editor-modal-backdrop uk-dialog-overlay', 'data-open': '' }, [modal]);
     modal.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') { event.preventDefault(); close(); }
     });
@@ -812,8 +839,10 @@ export function createLocalView({
       browser,
       sorter,
       strings,
+      compareStrings,
       sharingStrings: shStr,
       slots,
+      onCompareSelected: (entries, folders) => browser.compare?.openFromSelection(entries, folders),
       onDownloadSelected: downloadSelected,
       onSendSelected: (entries) => openSendToForEntries(entries),
       onBatchRename: () => {
@@ -852,10 +881,30 @@ export function createLocalView({
     );
   }
 
+  function syncFavouritesToggle() {
+    favouritesCheck.checked = Boolean(state.favouritesOnly);
+    const favCount = browser.favouriteCount ? browser.favouriteCount() : 0;
+    favouritesCaption.textContent = favCount > 0 ? fill(strings.favouritesCount, { count: favCount }) : strings.favouritesOnly;
+  }
+
   function syncControls() {
     sortSelect.value = state.sortKey;
+    const isOrderMode = state.sortKey === 'shuffle' || state.sortKey === 'manual';
     reverse.checked = state.descending;
+    reverse.disabled = isOrderMode;
+    reshuffleBtn.hidden = state.sortKey !== 'shuffle';
     if (filter.value !== state.filter) filter.value = state.filter;
+    syncFavouritesToggle();
+    const activeMeta = countActiveMetaFilters(state.metaFilters);
+    const moreCaption = moreFiltersBtn.querySelector('.command-caption');
+    if (moreCaption) moreCaption.textContent = activeMeta > 0 ? fill(strings.moreFiltersActive, { count: activeMeta }) : strings.moreFilters;
+    moreFiltersBtn.setAttribute('aria-expanded', String(Boolean(state.metaPanelOpen)));
+    if (state.source && state.metaPanelOpen) {
+      if (metaHost.firstElementChild) syncMetaFiltersPanel(metaHost.firstElementChild, { browser, strings });
+      else metaHost.replaceChildren(buildMetaFiltersPanel({ browser, strings }));
+    } else {
+      metaHost.replaceChildren();
+    }
     for (const label of modeInputs) {
       const input = label.querySelector('input');
       input.checked = input.value === state.mode;
@@ -866,8 +915,10 @@ export function createLocalView({
     }
     readOnly.hidden = !state.source || state.source.writable || state.source.isArchive;
     choices.hidden = !state.source;
-    body.hidden = !state.source;
+    metaHost.hidden = !state.source || !state.metaPanelOpen;
+    body.hidden = !state.source || Boolean(browser.compare?.state.open);
     let message = '';
+    let showEmptyFilters = false;
     if (state.archiveNotice) {
       const { reason, format: fmt, name } = state.archiveNotice;
       if (reason === 'unsupported-archive-format') message = fill(strings.archiveUnsupportedFormat, { name, format: String(fmt || '').toUpperCase() });
@@ -878,9 +929,14 @@ export function createLocalView({
     } else if (state.loading) message = strings.loadingFolder;
     else if (state.failure) message = strings.unreadableFolder;
     else if (state.source && state.entries.length === 0) message = strings.emptyFolder;
-    else if (state.source && state.files.length === 0 && state.entries.some((entry) => !entry.isFolder)) message = strings.nothingMatches;
+    else if (state.source && state.files.length === 0 && state.entries.some((entry) => !entry.isFolder)) {
+      if (hasAnyActiveFilter(state)) showEmptyFilters = true;
+      else message = strings.nothingMatches;
+    }
     status.textContent = message;
     status.hidden = message === '';
+    if (showEmptyFilters) emptyHost.replaceChildren(buildEmptyFiltersNotice({ browser, strings }));
+    else emptyHost.replaceChildren();
   }
 
   function drawPath() {
@@ -892,8 +948,8 @@ export function createLocalView({
     const names = [label, ...state.path];
     const items = names.map((name, depth) => element('li', {}, [
       depth === names.length - 1
-        ? element('span', { 'aria-current': 'location', text: name })
-        : commandButton({ id: `path.${depth}`, label: name, rank: 'secondary', onActivate: () => browser.goToDepth(depth) }),
+        ? element('bdi', { 'aria-current': 'location', dir: 'ltr', text: name })
+        : commandButton({ id: `path.${depth}`, label: name, rank: 'secondary', attributes: { dir: 'ltr' }, onActivate: () => browser.goToDepth(depth) }),
     ]));
     if (state.source.isArchive) {
       items.push(element('li', {}, [
@@ -934,7 +990,7 @@ export function createLocalView({
 
     row.addEventListener('pointerdown', (event) => {
       if (state.mode !== 'list') return;
-      if (event.target instanceof HTMLElement && ['INPUT', 'SELECT'].includes(event.target.tagName)) return;
+      if (event.target instanceof HTMLElement && event.target.closest('.local-item-actions, .item-star-btn, .item-reorder-btn, input, select')) return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       swipePointer = event.pointerId;
       startX = event.clientX;
@@ -1023,7 +1079,7 @@ export function createLocalView({
       'data-key': `file:${entry.name}`,
       'data-index': index,
       'aria-current': index === state.index ? 'true' : null,
-    }, [preview, element('span', { class: 'item-name', text: entry.name }), details]);
+    }, [preview, element('bdi', { class: 'item-name', dir: 'ltr', text: entry.name }), details]);
 
     itemButton.addEventListener('click', (event) => {
       if (itemButton.dataset.swiped === '1') return;
@@ -1034,10 +1090,33 @@ export function createLocalView({
       browser.openFile(index);
     });
 
+    const starred = browser.isFavourite ? browser.isFavourite(entry) : false;
+    const starLabel = fill(starred ? strings.unstarItemLabel : strings.starItemLabel, { name: entry.name });
+    const starBtn = commandButton({
+      id: 'local.toggleFavourite',
+      label: starLabel,
+      glyphMeaning: starred ? 'action.favorite' : 'action.favorite--off',
+      iconOnly: true,
+      rank: 'secondary',
+      attributes: {
+        class: `item-star-btn${starred ? ' is-starred' : ''}`,
+        'aria-pressed': String(starred),
+        'data-star-name': entry.name,
+      },
+      onActivate: (event) => {
+        event.stopPropagation();
+        browser.toggleFavourite?.(entry);
+      },
+    });
+    const actions = element('div', { class: 'local-item-actions' }, [starBtn]);
+
     const reveal = element('span', { class: 'swipe-reveal', 'aria-hidden': 'true', hidden: true });
     const row = element('li', { class: `local-item-row${selected ? ' is-selected' : ''}`, 'data-name': entry.name }, [
-      checkbox, itemButton, reveal,
+      checkbox, itemButton, actions, reveal,
     ]);
+    if (state.sortKey === 'manual') {
+      actions.append(attachManualReorder({ row, entry, index, total: state.files.length, browser, strings }));
+    }
     attachRowSwipe(row, itemButton, reveal, entry);
     return row;
   }
@@ -1056,7 +1135,7 @@ export function createLocalView({
     });
     const itemButton = element('button', { type: 'button', class: 'local-item is-folder', 'data-key': `folder:${entry.name}` }, [
       glyph('content.folder'),
-      element('span', { class: 'item-name', text: entry.name }),
+      element('bdi', { class: 'item-name', dir: 'ltr', text: entry.name }),
     ]);
     itemButton.addEventListener('click', () => browser.enterFolder(entry.name));
     return element('li', { class: `local-folder-row${selected ? ' is-selected' : ''}`, 'data-folder-name': entry.name }, [
@@ -1102,9 +1181,41 @@ export function createLocalView({
     }
   }
 
+  function syncStarButtons() {
+    syncFavouritesToggle();
+    for (const btn of list.querySelectorAll('.item-star-btn[data-star-name]')) {
+      const name = btn.dataset.starName;
+      const starred = state.favourites?.has(name) ?? false;
+      const label = fill(starred ? strings.unstarItemLabel : strings.starItemLabel, { name });
+      btn.setAttribute('aria-pressed', String(starred));
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+      btn.setAttribute('data-uk-tip', label);
+      btn.classList.toggle('is-starred', starred);
+      const oldGlyph = btn.querySelector('.glyph');
+      if (oldGlyph) oldGlyph.replaceWith(glyph(starred ? 'action.favorite' : 'action.favorite--off'));
+    }
+  }
+
   function update(part = 'all') {
+    if (['compare', 'compareTransform', 'compareFocus', 'compareMeta'].includes(part)) {
+      body.hidden = !state.source || Boolean(browser.compare?.state.open);
+      compareView?.update(part);
+      return;
+    }
     if (['transform', 'sorting', 'slideshow', 'countdown', 'replay', 'info', 'resume'].includes(part)) {
       viewer.update(part);
+      if (part === 'sorting' && compareView?.isOpen()) compareView.update('compare');
+      return;
+    }
+    if (part === 'favourites') {
+      syncStarButtons();
+      viewer.update('favourites');
+      if (compareView?.isOpen()) compareView.update('compare');
+      return;
+    }
+    if (part === 'metaPanel' || part === 'metaScan') {
+      syncControls();
       return;
     }
     if (part === 'selection') {
@@ -1122,6 +1233,7 @@ export function createLocalView({
       const notice = fileOps?.state.notice;
       if (notice) setNotice(fill(strings[notice.key], notice.values));
       if (browser.current()) viewer.update('all');
+      if (compareView?.isOpen()) compareView.update('compare');
       return;
     }
     if (part === 'recent') {
@@ -1140,6 +1252,7 @@ export function createLocalView({
       return;
     }
     const focusedKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const focusedReorder = list.contains(document.activeElement) ? document.activeElement.dataset.reorderFocus : null;
     if (part === 'all') {
       syncControls();
       drawLaunchBanner();
@@ -1149,7 +1262,9 @@ export function createLocalView({
       drawPath();
       drawBatch();
       drawList();
+      if (compareView?.isOpen()) compareView.update('compare');
       if (focusedKey) list.querySelector(`[data-key="${CSS.escape(focusedKey)}"]`)?.focus();
+      else if (focusedReorder) list.querySelector(`[data-reorder-focus="${CSS.escape(focusedReorder)}"]`)?.focus();
     } else {
       markCurrent();
     }
@@ -1207,13 +1322,20 @@ export function createLocalView({
     if (from < 0) return false;
     const top = items[0].offsetTop;
     const perRow = state.mode === 'grid' ? items.filter((item) => item.offsetTop === top).length : 1;
-    const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow };
+    const rtl = state.mode === 'grid' && document.documentElement.dir === 'rtl';
+    const moves = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowUp: -perRow, ArrowDown: perRow };
     let to = from;
     if (event.key === 'Home') to = 0;
     else if (event.key === 'End') to = items.length - 1;
     else to = Math.min(items.length - 1, Math.max(0, from + moves[event.key]));
     items[to].focus();
     return true;
+  }
+
+  function focusedListEntry() {
+    const row = document.activeElement instanceof HTMLElement ? document.activeElement.closest('.local-item-row') : null;
+    const name = row?.dataset.name;
+    return name ? state.files.find((item) => item.name === name) ?? null : null;
   }
 
   const runners = {
@@ -1229,6 +1351,10 @@ export function createLocalView({
     jump: () => browser.openJump(),
     chooseFromList: focusCurrentInList,
     toggleGrid: () => browser.toggleMode(),
+    toggleFavourite: () => {
+      const targetEntry = browser.current() ?? focusedListEntry();
+      if (targetEntry) browser.toggleFavourite?.(targetEntry);
+    },
     zoomIn: () => browser.zoomIn(),
     zoomOut: () => browser.zoomOut(),
     fit: () => browser.fit(),
@@ -1253,15 +1379,23 @@ export function createLocalView({
     back: () => viewer.stepBack(),
   };
   const imageOnly = new Set(['zoomIn', 'zoomOut', 'fit', 'actualSize', 'rotateRight', 'rotateLeft']);
-  const listOnly = new Set(['toggleGrid', 'chooseFromList', 'undo']);
+  const listOnly = new Set(['toggleGrid', 'chooseFromList', 'undo', 'toggleFavourite']);
   const spaceOwners = new Set(['BUTTON', 'A', 'SUMMARY']);
 
   function onKeyDown(event) {
     if (event.defaultPrevented || !state.source || !root.isConnected) return;
     const target = event.target;
     if (activeEditorModal || pendingDeleteEntry || activeDialog) return;
+    if (compareView?.isOpen()) {
+      compareView.handleKeyDown(event);
+      return;
+    }
     // A field or the go-to-number form owns its keys; only Esc leaves it.
-    if (isEditable(target) || state.jump) return;
+    // The animation scrubber range slider still accepts Space/Comma/Period and Escape.
+    const isAnimRange = target instanceof HTMLElement && target.id === 'anim-frame-slider';
+    if ((isEditable(target) && !isAnimRange) || state.jump) return;
+    if (viewer.handleAnimationKey?.(event, { inList: list.contains(target), target })) { event.preventDefault(); return; }
+    if (isAnimRange && event.key !== 'Escape') return;
     if (viewer.handleOcrKey(event)) { event.preventDefault(); return; }
     if (viewer.isDocumentReader() && viewer.handleReaderKey(event)) { event.preventDefault(); return; }
     // A digit moves the open file to that destination (MEDIA-VIEWER rule 4); Shift+digit copies (F057).
@@ -1301,6 +1435,7 @@ export function createLocalView({
   }
 
   function onDragOver(event) {
+    if (hasReorderDragType(event.dataTransfer)) return;
     if (![...(event.dataTransfer?.types ?? [])].includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
@@ -1312,6 +1447,8 @@ export function createLocalView({
   }
 
   function onDrop(event) {
+    if (hasReorderDragType(event.dataTransfer)) return;
+    if (![...(event.dataTransfer?.types ?? [])].includes('Files')) return;
     event.preventDefault();
     root.classList.remove('is-drop-target');
     browser.openDrop(event.dataTransfer, strings.localFiles);
@@ -1342,6 +1479,7 @@ export function createLocalView({
     openIncomingShare,
     dispose() {
       activeEditorModal?.close();
+      compareView?.dispose();
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('visibilitychange', onVisibility);
       viewer.dispose();

@@ -1,6 +1,8 @@
 // EN/RU/UK dictionaries for System Shell Shortcuts, Small Tools, SOS Signal, and Dim Clock (F133, F135, F162, F163).
 // Verified by tools/locale-parity.py. House style: `..` and plain `-`, Russian `ё`.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     toolsTitle: 'Tools and shortcuts',
@@ -607,7 +609,7 @@ const dictionaries = Object.freeze({
 export const toolsLocaleCodes = Object.freeze(['en', 'ru', 'uk']);
 
 export function getToolsStrings(language) {
-  return dictionaries[toolsLocaleCodes.includes(language) ? language : 'en'];
+  return getLoadedDomainStrings('tools', language, dictionaries);
 }
 
 export function missingToolsKeys() {

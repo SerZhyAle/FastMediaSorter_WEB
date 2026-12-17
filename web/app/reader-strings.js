@@ -1,6 +1,8 @@
 // EN/RU/UK dictionary for document readers, JPEG XL fallback, decode cache status,
 // read aloud, and Open as text binary confirmation (FMSWEB-0122).
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const readerStrings = Object.freeze({
   en: Object.freeze({
     imageDecodeUnavailable: 'This browser cannot open this image format.',
@@ -284,5 +286,5 @@ const readerStrings = Object.freeze({
 });
 
 export function getReaderStrings(language = 'en') {
-  return readerStrings[language] ?? readerStrings.en;
+  return getLoadedDomainStrings('reader', language, readerStrings);
 }

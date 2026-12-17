@@ -2,7 +2,7 @@ import { log } from './log.js';
 import { normalizeDuplicateKey } from './playlist-parser.js';
 import { classifyStreamMediaKind, isLaunchableStreamUrl } from './streams-catalog.js';
 
-// Streams persistence (STREAM-BANK 2.16 rules 5-6, USER-PLAYLIST 0.14 section 11, STREAM-PLAYBACK 0.1
+// Streams persistence (STREAM-BANK 2.16 rules 5-6, USER-PLAYLIST 0.15 sections 11-12, STREAM-PLAYBACK 0.1
 // quality/track memory): IndexedDB `fms-web-streams` v1 with memory fallback when IndexedDB is refused.
 
 export const QUALITY_MEMORY_MAX_ENTRIES = 200;
@@ -15,6 +15,7 @@ const META_CATALOG = 'catalog-meta';
 const META_ATLAS = 'catalog-atlas';
 const META_QUALITY = 'quality-memory';
 const META_TRACKS = 'track-memory';
+const META_HIDDEN_CATALOG = 'hidden-catalog';
 
 function idbRequest(op) {
   return new Promise((resolve, reject) => {
@@ -143,23 +144,45 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
 
   return Object.freeze({
     async loadAll() {
-      const [sources, catalogMeta, atlas, qualityMemory, trackMemory] = await Promise.all([
+      const [sources, catalogMeta, atlas, qualityMemory, trackMemory, hiddenCatalog] = await Promise.all([
         readAllSources(),
         readMeta(META_CATALOG, null),
         readMeta(META_ATLAS, null),
         readMeta(META_QUALITY, {}),
         readMeta(META_TRACKS, {}),
+        readMeta(META_HIDDEN_CATALOG, {}),
       ]);
-      return { sources, catalogMeta, atlas, qualityMemory, trackMemory };
+      return {
+        sources,
+        catalogMeta,
+        atlas,
+        qualityMemory,
+        trackMemory,
+        hiddenCatalog: hiddenCatalog && typeof hiddenCatalog === 'object' ? { ...hiddenCatalog } : {},
+      };
     },
 
     async mergeCatalog(entries, { atlasBytes = null, atlasWidth = 0, atlasHeight = 0, updatedAt = now(), atlasDroppedReason = null } = {}) {
       const existing = await readAllSources();
+      const hiddenCatalog = { ...(await readMeta(META_HIDDEN_CATALOG, {})) };
+      let hiddenChanged = false;
       const userUrls = new Set();
       const catalogByUrl = new Map();
       for (const row of existing) {
-        if (row.sourceOrigin === 'CATALOG') catalogByUrl.set(row.url, row);
-        else userUrls.add(row.url);
+        if (row.sourceOrigin === 'CATALOG') {
+          catalogByUrl.set(row.url, row);
+          if (hiddenCatalog[row.url]) {
+            const saved = hiddenCatalog[row.url];
+            const nextPinned = Boolean(row.pinned);
+            const nextSort = Number.isFinite(row.sortIndex) ? row.sortIndex : 0;
+            if (saved.pinned !== nextPinned || saved.sortIndex !== nextSort || saved.title !== row.title) {
+              hiddenCatalog[row.url] = { ...saved, title: row.title, pinned: nextPinned, sortIndex: nextSort };
+              hiddenChanged = true;
+            }
+          }
+        } else {
+          userUrls.add(row.url);
+        }
       }
 
       const incomingUrls = new Set();
@@ -173,6 +196,7 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
         incomingUrls.add(entry.url);
         if (userUrls.has(entry.url)) continue;
         const prev = catalogByUrl.get(entry.url);
+        const hiddenEntry = hiddenCatalog[entry.url];
         if (prev) {
           puts.push({
             ...prev,
@@ -185,7 +209,13 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
             access: entry.access ?? null,
             isLive: entry.isLive ?? null,
             faviconIndex: entry.faviconIndex ?? null,
+            pinned: hiddenEntry ? Boolean(hiddenEntry.pinned) : Boolean(prev.pinned),
+            sortIndex: hiddenEntry && Number.isFinite(hiddenEntry.sortIndex) ? hiddenEntry.sortIndex : prev.sortIndex,
           });
+          if (hiddenEntry && hiddenEntry.title !== entry.title) {
+            hiddenCatalog[entry.url] = { ...hiddenEntry, title: entry.title };
+            hiddenChanged = true;
+          }
           updated += 1;
         } else {
           puts.push({
@@ -194,8 +224,8 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
             title: entry.title,
             mediaKind: entry.mediaKind,
             sourceOrigin: 'CATALOG',
-            sortIndex: 0,
-            pinned: false,
+            sortIndex: hiddenEntry && Number.isFinite(hiddenEntry.sortIndex) ? hiddenEntry.sortIndex : 0,
+            pinned: hiddenEntry ? Boolean(hiddenEntry.pinned) : false,
             addedAt: batchTime,
             category: entry.category || '',
             topic: entry.topic || '',
@@ -205,6 +235,10 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
             isLive: entry.isLive ?? null,
             faviconIndex: entry.faviconIndex ?? null,
           });
+          if (hiddenEntry && hiddenEntry.title !== entry.title) {
+            hiddenCatalog[entry.url] = { ...hiddenEntry, title: entry.title };
+            hiddenChanged = true;
+          }
           added += 1;
         }
       }
@@ -215,6 +249,7 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
       }
 
       await writeSourcesDelta(puts, deletes);
+      if (hiddenChanged) await writeMeta(META_HIDDEN_CATALOG, hiddenCatalog);
       const atlasRecord = atlasBytes
         ? { bytes: atlasBytes, width: atlasWidth, height: atlasHeight, updatedAt }
         : null;
@@ -248,6 +283,9 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
           pinned: false,
           addedAt: batchTime,
           category: entry.category || '',
+          tvgId: entry.tvgId || '',
+          httpUserAgent: entry.httpUserAgent || null,
+          httpReferrer: entry.httpReferrer || null,
           topic: '',
           language: '',
           country: '',
@@ -315,12 +353,66 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
       await writeSourcesDelta([], [id]);
     },
 
+    async removeUserChannel(id) {
+      const existing = await readAllSources();
+      const target = existing.find((row) => row.id === id);
+      if (!target || (target.sourceOrigin !== 'MANUAL' && target.sourceOrigin !== 'IMPORTED')) {
+        return { ok: false, reason: 'not-user-owned' };
+      }
+      await writeSourcesDelta([], [id]);
+      return { ok: true, id };
+    },
+
+    async hideCatalogChannel(id) {
+      const existing = await readAllSources();
+      const target = existing.find((row) => row.id === id);
+      if (!target || target.sourceOrigin !== 'CATALOG') {
+        return { ok: false, reason: 'not-catalog' };
+      }
+      const hiddenCatalog = { ...(await readMeta(META_HIDDEN_CATALOG, {})) };
+      hiddenCatalog[target.url] = {
+        url: target.url,
+        title: target.title,
+        hiddenAt: now(),
+        pinned: Boolean(target.pinned),
+        sortIndex: Number.isFinite(target.sortIndex) ? target.sortIndex : 0,
+      };
+      await writeMeta(META_HIDDEN_CATALOG, hiddenCatalog);
+      return { ok: true, url: target.url };
+    },
+
+    async unhideCatalogChannel(url) {
+      const cleanUrl = String(url ?? '');
+      if (!cleanUrl) return { ok: true, removed: false };
+      const hiddenCatalog = { ...(await readMeta(META_HIDDEN_CATALOG, {})) };
+      if (!Object.prototype.hasOwnProperty.call(hiddenCatalog, cleanUrl)) {
+        return { ok: true, removed: false };
+      }
+      delete hiddenCatalog[cleanUrl];
+      await writeMeta(META_HIDDEN_CATALOG, hiddenCatalog);
+      return { ok: true, removed: true };
+    },
+
+    async resetHiddenCatalogChannels() {
+      const hiddenCatalog = await readMeta(META_HIDDEN_CATALOG, {});
+      const count = hiddenCatalog && typeof hiddenCatalog === 'object' ? Object.keys(hiddenCatalog).length : 0;
+      if (count > 0) await writeMeta(META_HIDDEN_CATALOG, {});
+      return { ok: true, count };
+    },
+
     async pinToTop(id) {
       const existing = await readAllSources();
       const target = existing.find((row) => row.id === id);
       if (!target) return false;
       const minSort = nextMinSortIndex(existing);
       await writeSourcesDelta([{ ...target, pinned: true, sortIndex: minSort }], []);
+      if (target.sourceOrigin === 'CATALOG') {
+        const hiddenCatalog = { ...(await readMeta(META_HIDDEN_CATALOG, {})) };
+        if (hiddenCatalog[target.url]) {
+          hiddenCatalog[target.url] = { ...hiddenCatalog[target.url], pinned: true, sortIndex: minSort };
+          await writeMeta(META_HIDDEN_CATALOG, hiddenCatalog);
+        }
+      }
       return true;
     },
 
@@ -329,22 +421,36 @@ export function createStreamsStore({ idbFactory = globalThis.indexedDB, now = Da
       const target = existing.find((row) => row.id === id);
       if (!target) return false;
       await writeSourcesDelta([{ ...target, pinned: false }], []);
+      if (target.sourceOrigin === 'CATALOG') {
+        const hiddenCatalog = { ...(await readMeta(META_HIDDEN_CATALOG, {})) };
+        if (hiddenCatalog[target.url]) {
+          hiddenCatalog[target.url] = { ...hiddenCatalog[target.url], pinned: false };
+          await writeMeta(META_HIDDEN_CATALOG, hiddenCatalog);
+        }
+      }
       return true;
     },
 
     async reorderPinned(orderedIds) {
       const existing = await readAllSources();
       const byId = new Map(existing.map((row) => [row.id, row]));
+      const hiddenCatalog = { ...(await readMeta(META_HIDDEN_CATALOG, {})) };
+      let hiddenChanged = false;
       const puts = [];
       let index = 0;
       for (const id of orderedIds) {
         const row = byId.get(id);
         if (row && row.pinned) {
           puts.push({ ...row, sortIndex: index });
+          if (row.sourceOrigin === 'CATALOG' && hiddenCatalog[row.url]) {
+            hiddenCatalog[row.url] = { ...hiddenCatalog[row.url], pinned: true, sortIndex: index };
+            hiddenChanged = true;
+          }
           index += 1;
         }
       }
       if (puts.length > 0) await writeSourcesDelta(puts, []);
+      if (hiddenChanged) await writeMeta(META_HIDDEN_CATALOG, hiddenCatalog);
     },
 
     async getQualityCap(url, at = now()) {

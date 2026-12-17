@@ -6,6 +6,7 @@ import {
   getBarsAxis,
   getEdgeIndex,
   getEdgeSourceIndex,
+  getFrameMode,
   getHaloAlphaRow,
   getHaloDurationMs,
   getHaloEase,
@@ -20,7 +21,7 @@ import {
 import { log } from '../data/log.js';
 import { element } from './components.js';
 
-// Canvas renderer for LETTERBOX-BARS 0.2 and LETTERBOX-HALO 0.2 (matrix row 53, F053).
+// Canvas renderer for LETTERBOX-BARS 0.4 and LETTERBOX-HALO 0.2 (matrix row 53, F053).
 // Draws behind the fitted photo inside `.viewer-stage`. Failure in any step clears or skips the
 // bars without ever removing or breaking the image (LETTERBOX-BARS rule 10, LETTERBOX-HALO rule 10).
 
@@ -95,10 +96,10 @@ function buildEdgeLists(imageData, axis, rect, surfaceW, surfaceH) {
   return { near, far };
 }
 
-function resolveBandColors(edgeList) {
+function resolveBandColors(edgeList, modeOverride = null) {
   const indices = getSteppedIndices(edgeList.length);
   const sampled = indices.map((idx) => edgeList[idx]);
-  const mode = getBarMode(sampled);
+  const mode = modeOverride ?? getBarMode(sampled);
   if (mode === 'uniform') {
     return { mode, uniformColor: getTrimmedMeanColor(sampled), smoothed: null };
   }
@@ -111,8 +112,11 @@ function paintBarsCanvas(barsCanvas, axis, rect, edgeLists, surfaceW, surfaceH, 
   ctx.fillStyle = rgbCss(bg);
   ctx.fillRect(0, 0, surfaceW, surfaceH);
 
-  const nearResolved = resolveBandColors(edgeLists.near);
-  const farResolved = resolveBandColors(edgeLists.far);
+  const nearOwnMode = getBarMode(getSteppedIndices(edgeLists.near.length).map((idx) => edgeLists.near[idx]));
+  const farOwnMode = getBarMode(getSteppedIndices(edgeLists.far.length).map((idx) => edgeLists.far[idx]));
+  const frameMode = getFrameMode(nearOwnMode, farOwnMode);
+  const nearResolved = resolveBandColors(edgeLists.near, frameMode);
+  const farResolved = resolveBandColors(edgeLists.far, frameMode);
   const pillar = axis === 'pillarbox';
   const [left, top, w, h] = rect;
   const bands = pillar ? getBarBands(surfaceW, left, w) : getBarBands(surfaceH, top, h);

@@ -48,7 +48,7 @@ export function buildDestinationOverlay({ sorter, slots, strings, onDelete }) {
         title: `${strings.moveHere}: ${handle.name} (${slot})`,
       }, [
         element('kbd', { text: slot }),
-        element('span', { text: handle.name }),
+        element('bdi', { dir: 'ltr', text: handle.name }),
       ]);
       moveBtn.addEventListener('click', () => {
         if (!writable) return;

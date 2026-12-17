@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { helpEntries } from '../web/app/help.js';
 import { missingHelpTexts } from '../web/app/help-text.js';
@@ -13,7 +14,16 @@ import {
   MIN_LIVE_RELOAD_MS,
 } from '../web/app/stream-video-player.js';
 import { computeStreamFacets, filterAndSortStreams } from '../web/app/streams-filter.js';
-import { missingStreamsKeys } from '../web/app/streams-strings.js';
+import {
+  buildFailureReport,
+  classifyFailureCode,
+  classifyTransportCategory,
+  resolveChannelOwnership,
+  resolveFailureActions,
+} from '../web/app/streams-failure.js';
+import { createStreamsSession } from '../web/app/streams-session.js';
+import { getStreamsStrings, missingStreamsKeys } from '../web/app/streams-strings.js';
+import { createStreamsView } from '../web/ui/streams-view.js';
 import { getStrings, localeCodes } from '../web/app/strings.js';
 import { surfaces } from '../web/app/surfaces.js';
 import { createTsMuxer } from '../web/data/broadcast/ts-mux.js';
@@ -24,8 +34,11 @@ import {
   exportExtendedM3u8,
   fetchPlaylistUrl,
   MAX_PLAYLIST_BYTES,
+  MAX_REFERRER_LENGTH,
+  MAX_USER_AGENT_LENGTH,
   normalizeDuplicateKey,
   parseUserPlaylist,
+  sanitizePlaylistHeaderValue,
 } from '../web/data/playlist-parser.js';
 import {
   assembleStreamToMp4,
@@ -274,8 +287,17 @@ await check('F098: RFC-4180 CSV parser handles reordered headers, escapes, newli
   assert.equal(normalizeLanguage('  '), '');
 });
 
+async function resolveContractsRoot() {
+  if (process.env.SZA_CONTRACTS_ROOT) return process.env.SZA_CONTRACTS_ROOT;
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const claudeText = await fs.readFile(path.join(repoRoot, 'CLAUDE.md'), 'utf8');
+  const match = claudeText.match(/catalog at `([^`]+)`/);
+  if (!match) throw new Error('STREAM-BANK/USER-PLAYLIST: cannot locate contracts catalog (set SZA_CONTRACTS_ROOT)');
+  return match[1];
+}
+
 await check('F098: replay catalog-sheet-over-cap.zip and coords-stale-index.json bounds safety', async () => {
-  const vecDir = 'P:/Contracts/stream-catalog/vectors/artwork';
+  const vecDir = path.join(await resolveContractsRoot(), 'stream-catalog', 'vectors', 'artwork');
   const overCapZip = new Uint8Array(await fs.readFile(path.join(vecDir, 'catalog-sheet-over-cap.zip')));
   const parsed = await parseCatalogZip(overCapZip);
   assert.equal(parsed.ok, true);
@@ -327,9 +349,9 @@ await check('F098: non-destructive catalog merge preserves user rows, pins and s
   assert.equal(filterAndSortStreams(all, { language: 'german', pinnedOnly: true }).length, 1);
 });
 
-// --- F102: USER-PLAYLIST 0.14 ---
-await check('F102: replay all 4 USER-PLAYLIST catalog vectors', async () => {
-  const vecDir = 'P:/Contracts/user-playlist/vectors';
+// --- F102: USER-PLAYLIST 0.15 ---
+await check('F102: replay all 5 USER-PLAYLIST catalog vectors', async () => {
+  const vecDir = path.join(await resolveContractsRoot(), 'user-playlist', 'vectors');
   const ext = parseUserPlaylist({
     text: await fs.readFile(path.join(vecDir, 'valid-extended.m3u8'), 'utf8'),
     filename: 'valid-extended.m3u8',
@@ -358,6 +380,93 @@ await check('F102: replay all 4 USER-PLAYLIST catalog vectors', async () => {
   });
   assert.equal(jsonCarrier.status, 'JsonCarrierUnread');
   assert.equal(jsonCarrier.entries.length, 0);
+
+  const rich = parseUserPlaylist({
+    text: await fs.readFile(path.join(vecDir, 'valid-rich-attributes-headers.m3u8'), 'utf8'),
+    filename: 'valid-rich-attributes-headers.m3u8',
+  });
+  assert.equal(rich.status, 'Ok');
+  assert.equal(rich.entries.length, 3);
+  assert.equal(rich.ignoredHeaders, 1);
+  assert.equal(rich.entries[0].title, 'World News HD');
+  assert.equal(rich.entries[0].tvgId, 'news.hd.01');
+  assert.equal(rich.entries[0].category, 'News, Live');
+  assert.equal(rich.entries[0].httpUserAgent, 'StreamsPlayerTest/1.0 (Desktop)');
+  assert.equal(rich.entries[0].httpReferrer, 'https://portal.example.test/watch');
+  assert.equal(rich.entries[1].title, 'Jazz Radio');
+  assert.equal(rich.entries[1].tvgId, 'music.jazz');
+  assert.equal(rich.entries[1].category, 'Music');
+  assert.equal(rich.entries[1].httpUserAgent, null);
+  assert.equal(rich.entries[1].httpReferrer, 'https://music.example.test/player');
+  assert.equal(rich.entries[2].title, 'Plain Fallback Station');
+  assert.equal(rich.entries[2].tvgId, null);
+  assert.equal(rich.entries[2].category, null);
+  assert.equal(rich.entries[2].httpUserAgent, null);
+  assert.equal(rich.entries[2].httpReferrer, null);
+});
+
+await check('F102: USER-PLAYLIST 0.15 header validation, scoping, storage and privacy-by-default export', async () => {
+  assert.equal(sanitizePlaylistHeaderValue('a'.repeat(MAX_USER_AGENT_LENGTH), MAX_USER_AGENT_LENGTH).ok, true);
+  assert.equal(sanitizePlaylistHeaderValue('a'.repeat(MAX_USER_AGENT_LENGTH + 1), MAX_USER_AGENT_LENGTH).ok, false);
+  assert.equal(sanitizePlaylistHeaderValue('b'.repeat(MAX_REFERRER_LENGTH), MAX_REFERRER_LENGTH).ok, true);
+  assert.equal(sanitizePlaylistHeaderValue('b'.repeat(MAX_REFERRER_LENGTH + 1), MAX_REFERRER_LENGTH).ok, false);
+  assert.equal(sanitizePlaylistHeaderValue('   ', MAX_USER_AGENT_LENGTH).ok, false);
+  assert.equal(sanitizePlaylistHeaderValue('bad\u0000nul', MAX_USER_AGENT_LENGTH).ok, false);
+  assert.equal(sanitizePlaylistHeaderValue('bad\ttab', MAX_USER_AGENT_LENGTH).ok, false);
+  assert.equal(sanitizePlaylistHeaderValue('bad\u007fdel', MAX_USER_AGENT_LENGTH).ok, false);
+  assert.equal(sanitizePlaylistHeaderValue('  TrimmedUA/2.0  ', MAX_USER_AGENT_LENGTH).value, 'TrimmedUA/2.0');
+
+  const parsed = parseUserPlaylist({
+    text: [
+      '#EXTM3U',
+      '#EXTINF:-1 TVG-ID="id.one" GROUP-TITLE="Group One",First',
+      '#EXTVLCOPT:http-user-agent=FirstUA/1.0',
+      '#extvlcopt:http-user-agent=  SecondUA/2.0  ',
+      '#EXTVLCOPT:http-user-agent=Bad\tTrailingInvalid',
+      '#EXTVLCOPT:http-referrer=https://ref.example/one',
+      'https://one.example/live.m3u8',
+      '#EXTVLCOPT:http-user-agent=MustNotLeakFromInvalid',
+      'ftp://invalid.example/stream',
+      '#EXTVLCOPT:http-referrer=https://must-not-leak-from-dup.example/',
+      'https://one.example/live.m3u8',
+      '#EXTINF:-1,Clean Next',
+      'https://two.example/live.mp3',
+    ].join('\n'),
+  });
+  assert.equal(parsed.status, 'Ok');
+  assert.equal(parsed.entries.length, 2);
+  assert.equal(parsed.invalid, 1);
+  assert.equal(parsed.skipped, 1);
+  assert.equal(parsed.ignoredHeaders, 1);
+  assert.equal(parsed.entries[0].tvgId, 'id.one');
+  assert.equal(parsed.entries[0].httpUserAgent, 'SecondUA/2.0');
+  assert.equal(parsed.entries[0].httpReferrer, 'https://ref.example/one');
+  assert.equal(parsed.entries[1].httpUserAgent, null);
+  assert.equal(parsed.entries[1].httpReferrer, null);
+
+  const store = createStreamsStore({ idbFactory: null });
+  await store.importPlaylistEntries(parsed.entries);
+  const stored = (await store.loadAll()).sources;
+  const firstStored = stored.find((r) => r.url === 'https://one.example/live.m3u8');
+  assert.equal(firstStored.tvgId, 'id.one');
+  assert.equal(firstStored.httpUserAgent, 'SecondUA/2.0');
+  assert.equal(firstStored.httpReferrer, 'https://ref.example/one');
+
+  const sanitizedRows = [{
+    title: 'Show\r\nName',
+    url: 'https://one.example/live.m3u8',
+    category: 'News "HD"\nLive',
+    tvgId: 'id."01"\r\n',
+    httpUserAgent: 'SecondUA/2.0',
+    httpReferrer: 'https://ref.example/one',
+  }];
+  const defaultExport = exportExtendedM3u8(sanitizedRows);
+  assert.ok(defaultExport.includes('#EXTINF:-1 tvg-id="id.01" group-title="News HD Live",Show Name\nhttps://one.example/live.m3u8'));
+  assert.equal(defaultExport.includes('#EXTVLCOPT:'), false);
+
+  const optInExport = exportExtendedM3u8(sanitizedRows, { includeCustomHeaders: true });
+  assert.ok(optInExport.includes('#EXTVLCOPT:http-user-agent=SecondUA/2.0\n'));
+  assert.ok(optInExport.includes('#EXTVLCOPT:http-referrer=https://ref.example/one\n'));
 });
 
 await check('F102: USER-PLAYLIST 0.14 section 11 exact duplicate key, skipped vs duplicate counts, 32 MiB and media-stream refusal', async () => {
@@ -1076,6 +1185,484 @@ await check('Surfaces, help-map, help-text and streams-strings EN/RU/UK parity',
   assert.equal(row.name, getStrings('en').streamsTitle);
   assert.deepEqual(missingHelpTexts(helpEntries.map((e) => e.id), localeCodes), []);
   assert.deepEqual(missingStreamsKeys(localeCodes), []);
+});
+
+function makeViewDom() {
+  const doc = {
+    createTextNode(text) {
+      return { nodeType: 3, textContent: String(text ?? ''), parentNode: null };
+    },
+    createElement(tag) {
+      const attrs = new Map();
+      const listeners = new Map();
+      const children = [];
+      const styleProps = new Map();
+      let hiddenProp = false;
+      let disabledProp = false;
+      let checkedProp = false;
+      let valueProp = '';
+      const el = {
+        nodeType: 1,
+        tagName: String(tag).toUpperCase(),
+        children,
+        parentNode: null,
+        ownerDocument: doc,
+        dataset: {},
+        options: [],
+        style: {
+          setProperty(k, v) { styleProps.set(k, v); },
+          getPropertyValue(k) { return styleProps.get(k) ?? ''; },
+        },
+        classList: {
+          contains(cls) { return (attrs.get('class') || '').split(/\s+/).includes(cls); },
+          add(cls) {
+            const cur = new Set((attrs.get('class') || '').split(/\s+/).filter(Boolean));
+            cur.add(cls);
+            attrs.set('class', [...cur].join(' '));
+          },
+        },
+        get hidden() { return hiddenProp; },
+        set hidden(v) { hiddenProp = Boolean(v); },
+        get disabled() { return disabledProp; },
+        set disabled(v) { disabledProp = Boolean(v); },
+        get checked() { return checkedProp; },
+        set checked(v) { checkedProp = Boolean(v); },
+        get value() { return valueProp; },
+        set value(v) { valueProp = String(v ?? ''); },
+        get id() { return attrs.get('id') ?? ''; },
+        set id(v) { attrs.set('id', String(v)); },
+        get className() { return attrs.get('class') ?? ''; },
+        set className(v) { attrs.set('class', String(v)); },
+        get childElementCount() { return children.length; },
+        get textContent() {
+          if (children.length === 0) return el._text ?? '';
+          return children.map((c) => c.textContent ?? '').join('');
+        },
+        set textContent(v) {
+          children.length = 0;
+          el._text = String(v ?? '');
+        },
+        setAttribute(k, v) {
+          const val = String(v);
+          attrs.set(k, val);
+          if (k === 'disabled') disabledProp = true;
+          if (k === 'hidden') hiddenProp = true;
+          if (k === 'value') valueProp = val;
+          if (k.startsWith('data-')) {
+            const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            el.dataset[camel] = val;
+          }
+        },
+        getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+        removeAttribute(k) {
+          attrs.delete(k);
+          if (k === 'disabled') disabledProp = false;
+          if (k === 'hidden') hiddenProp = false;
+        },
+        append(...nodes) {
+          for (const n of nodes) {
+            if (!n) continue;
+            if (typeof n === 'string') children.push(doc.createTextNode(n));
+            else {
+              n.parentNode = el;
+              children.push(n);
+            }
+          }
+        },
+        replaceChildren(...nodes) {
+          children.length = 0;
+          el._text = '';
+          el.append(...nodes);
+        },
+        replaceChild(newNode, oldNode) {
+          const idx = children.indexOf(oldNode);
+          if (idx >= 0) {
+            newNode.parentNode = el;
+            children[idx] = newNode;
+          }
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(ev) {
+          ev.target ??= el;
+          ev.currentTarget = el;
+          for (const fn of [...(listeners.get(ev.type) ?? [])]) fn(ev);
+          return !ev.defaultPrevented;
+        },
+        click() {
+          el.dispatchEvent({ type: 'click', target: el, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+        },
+        focus() { doc.activeElement = el; },
+        querySelector(sel) { return el.querySelectorAll(sel)[0] ?? null; },
+        querySelectorAll(sel) {
+          const out = [];
+          const walk = (node) => {
+            for (const c of node.children ?? []) {
+              if (c.nodeType === 1) {
+                const match = (sel.startsWith('#') && c.id === sel.slice(1))
+                  || (sel.startsWith('.') && c.classList.contains(sel.slice(1)))
+                  || (sel.startsWith('[data-command="') && c.getAttribute('data-command') === sel.slice(15, -2))
+                  || (sel === 'button' && c.tagName === 'BUTTON');
+                if (match) out.push(c);
+                walk(c);
+              }
+            }
+          };
+          walk(el);
+          return out;
+        },
+      };
+      return el;
+    },
+  };
+  return doc;
+}
+
+// --- STREAM-BANK 2.17/2.18 rule 16 (06 section 5.4 items AJ-AM, item AN) ---
+await check('STREAM-BANK rule 16 (AJ-AK): inline-audio & full-screen video catalog failure dialog offers Hide, Keep, Copy report, Retry (never Delete)', async () => {
+  const store = createStreamsStore({ idbFactory: null });
+  await store.mergeCatalog([
+    { title: 'Cat Radio', url: 'https://cat.example/radio.mp3', mediaKind: 'AUDIO', category: 'Radio' },
+    { title: 'Cat TV', url: 'https://cat.example/tv.m3u8', mediaKind: 'VIDEO', category: 'Live TV' },
+  ]);
+  const ft = makeFakeTimers();
+  let mode = 'http404';
+  const session = createStreamsSession({
+    store,
+    timers: ft.timers,
+    audioFactory: () => makeFakeMedia(),
+    makeSink: () => makeFakeSink(),
+    scope: { MediaSource: { isTypeSupported: () => true } },
+    productVersion: '26.1215.1',
+    fetchImpl: async () => {
+      if (mode === 'http404') return { ok: false, status: 404, url: 'https://cat.example/radio.mp3' };
+      if (mode === 'http503') return { ok: false, status: 503, url: 'https://cat.example/tv.m3u8' };
+      return { ok: false, status: 404, url: 'https://cat.example/radio.mp3' };
+    },
+  });
+  session.attachVideoElement(makeFakeMedia());
+  await session.init();
+
+  const catRadio = session.state.visible.find((r) => r.title === 'Cat Radio');
+  const catTV = session.state.visible.find((r) => r.title === 'Cat TV');
+  assert.equal(resolveChannelOwnership(catRadio), 'catalog');
+
+  // Inline-audio 404 (unrecoverable)
+  session.playChannel(catRadio.id);
+  await flushMicrotasks(20);
+  let dlg = session.state.failureDialog;
+  assert.ok(dlg);
+  assert.equal(dlg.surface, 'inline-audio');
+  assert.equal(dlg.ownership, 'catalog');
+  assert.equal(dlg.retryable, false);
+  assert.deepEqual(resolveFailureActions({ ownership: dlg.ownership, retryable: dlg.retryable }), {
+    retry: false,
+    copyReport: true,
+    keep: true,
+    ownershipAction: 'hide',
+  });
+  assert.equal(session.requestDeleteFailedChannel(), false);
+  assert.equal((await session.confirmDeleteFailedChannel()).ok, false);
+  assert.equal(await session.deleteChannel(catRadio.id), false);
+
+  session.keepFailedChannel();
+  assert.equal(session.state.failureDialog, null);
+  assert.equal(session.state.sources.length, 2);
+
+  // Full-screen video 503 (retryable per 06 section 5.3)
+  mode = 'http503';
+  session.playChannel(catTV.id);
+  await flushMicrotasks(20);
+  dlg = session.state.failureDialog;
+  assert.ok(dlg);
+  assert.equal(dlg.surface, 'full-screen');
+  assert.equal(dlg.ownership, 'catalog');
+  assert.equal(dlg.retryable, true);
+  assert.equal(resolveFailureActions({ ownership: dlg.ownership, retryable: dlg.retryable }).ownershipAction, 'hide');
+
+  const hideRes = await session.hideFailedChannel();
+  assert.equal(hideRes.ok, true);
+  assert.equal(session.state.failureDialog, null);
+  assert.equal(session.state.hiddenCatalogCount, 1);
+  assert.equal(session.state.visible.some((r) => r.id === catTV.id), false);
+  assert.equal(session.state.sources.some((r) => r.id === catTV.id), true);
+});
+
+await check('STREAM-BANK rule 16 (AK): Hide persists across refresh/omission/reappearance and unhide/reset preserves pins and order', async () => {
+  const store = createStreamsStore({ idbFactory: null });
+  await store.mergeCatalog([
+    { title: 'Cat A', url: 'https://cat.example/a.mp3', mediaKind: 'AUDIO' },
+    { title: 'Cat B', url: 'https://cat.example/b.mp3', mediaKind: 'AUDIO' },
+  ]);
+  let rows = (await store.loadAll()).sources;
+  const catA = rows.find((r) => r.url === 'https://cat.example/a.mp3');
+  const catB = rows.find((r) => r.url === 'https://cat.example/b.mp3');
+  await store.pinToTop(catA.id);
+  await store.pinToTop(catB.id);
+  await store.reorderPinned([catB.id, catA.id]);
+
+  // Deleting a catalog row via guarded API is refused; hiding a user row is refused
+  assert.equal((await store.removeUserChannel(catA.id)).ok, false);
+  const manual = await store.addManual({ title: 'User Row', url: 'https://user.example/1.mp3' });
+  assert.equal((await store.hideCatalogChannel(manual.channel.id)).ok, false);
+
+  const session = createStreamsSession({ store });
+  await session.init();
+  await session.hideCatalogChannel(catA.id);
+  assert.equal(session.state.hiddenCatalogCount, 1);
+  assert.equal(session.state.visible.some((r) => r.url === catA.url), false);
+
+  // Bank omits Cat A, then restores Cat A with updated title
+  await store.mergeCatalog([
+    { title: 'Cat B', url: 'https://cat.example/b.mp3', mediaKind: 'AUDIO' },
+  ]);
+  await store.mergeCatalog([
+    { title: 'Cat A Back', url: 'https://cat.example/a.mp3', mediaKind: 'AUDIO' },
+    { title: 'Cat B', url: 'https://cat.example/b.mp3', mediaKind: 'AUDIO' },
+  ]);
+  await session.init();
+  assert.equal(session.state.hiddenCatalogCount, 1);
+  assert.equal(session.state.hiddenCatalog[0].title, 'Cat A Back');
+  assert.equal(session.state.visible.some((r) => r.url === catA.url), false);
+
+  await session.unhideCatalogChannel(catA.url);
+  assert.equal(session.state.hiddenCatalogCount, 0);
+  const restoredA = session.state.visible.find((r) => r.url === catA.url);
+  assert.ok(restoredA);
+  assert.equal(restoredA.title, 'Cat A Back');
+  assert.equal(restoredA.pinned, true);
+  assert.equal(restoredA.sortIndex, 1);
+
+  await session.hideCatalogChannel(restoredA.id);
+  assert.equal(session.state.hiddenCatalogCount, 1);
+  await session.resetHiddenCatalogChannels();
+  assert.equal(session.state.hiddenCatalogCount, 0);
+  assert.equal(session.state.visible.some((r) => r.url === catA.url), true);
+});
+
+await check('STREAM-BANK rule 16 (AK): user-owned confirmed Delete and unknown-ownership omission', async () => {
+  const store = createStreamsStore({ idbFactory: null });
+  const m = await store.addManual({ title: 'My Manual Station', url: 'https://user.example/manual.mp3' });
+  await store.importPlaylistEntries([{ title: 'My Imported Station', url: 'https://user.example/imported.mp3', mediaKind: 'AUDIO' }]);
+  const all = (await store.loadAll()).sources;
+  const imported = all.find((r) => r.sourceOrigin === 'IMPORTED');
+
+  const ft = makeFakeTimers();
+  const session = createStreamsSession({
+    store,
+    timers: ft.timers,
+    audioFactory: () => makeFakeMedia(),
+    fetchImpl: async () => ({ ok: false, status: 403, url: 'https://user.example/manual.mp3' }),
+  });
+  await session.init();
+
+  // Manual: unconfirmed delete refuses; dismiss keeps; confirm removes only that row
+  session.playChannel(m.channel.id);
+  await flushMicrotasks(20);
+  assert.equal(session.state.failureDialog.ownership, 'user');
+  assert.equal((await session.confirmDeleteFailedChannel()).ok, false);
+  assert.equal(session.requestDeleteFailedChannel(), true);
+  assert.equal(session.state.failureDialog.confirmingDelete, true);
+  assert.equal(session.state.failureDialog.channelTitle, 'My Manual Station');
+  assert.equal(session.cancelDeleteFailedChannel(), true);
+  assert.equal(session.state.failureDialog.confirmingDelete, false);
+  assert.equal(session.state.sources.length, 2);
+
+  assert.equal(session.requestDeleteFailedChannel(), true);
+  assert.equal((await session.confirmDeleteFailedChannel()).ok, true);
+  assert.equal(session.state.sources.length, 1);
+  assert.equal(session.state.sources[0].id, imported.id);
+
+  // Imported channel also gets confirmed Delete
+  session.playChannel(imported.id);
+  await flushMicrotasks(20);
+  assert.equal(session.state.failureDialog.ownership, 'user');
+  assert.equal(session.requestDeleteFailedChannel(), true);
+  assert.equal((await session.confirmDeleteFailedChannel()).ok, true);
+  assert.equal(session.state.sources.length, 0);
+
+  // Unknown ownership: offers Retry/Copy report/Keep only
+  const unknownRow = { id: 'unk-1', title: 'Unknown Stream', url: 'https://unk.example/live.mp3', mediaKind: 'AUDIO', sourceOrigin: 'MYSTERY', pinned: false, sortIndex: 0 };
+  const unkStore = {
+    async loadAll() { return { sources: [unknownRow], catalogMeta: null, atlas: null, qualityMemory: {}, trackMemory: {}, hiddenCatalog: {} }; },
+    async hideCatalogChannel() { throw new Error('must not hide unknown'); },
+    async removeUserChannel() { return { ok: false, reason: 'not-user-owned' }; },
+  };
+  const unkSession = createStreamsSession({
+    store: unkStore,
+    timers: ft.timers,
+    audioFactory: () => makeFakeMedia(),
+    fetchImpl: async () => ({ ok: false, status: 404, url: unknownRow.url }),
+  });
+  await unkSession.init();
+  unkSession.playChannel('unk-1');
+  await flushMicrotasks(20);
+  const unkDlg = unkSession.state.failureDialog;
+  assert.equal(unkDlg.ownership, 'unknown');
+  assert.deepEqual(resolveFailureActions({ ownership: unkDlg.ownership, retryable: unkDlg.retryable }), {
+    retry: false,
+    copyReport: true,
+    keep: true,
+    ownershipAction: 'none',
+  });
+  assert.equal((await unkSession.hideFailedChannel()).ok, false);
+  assert.equal(unkSession.requestDeleteFailedChannel(), false);
+  assert.equal(unkSession.state.sources.length, 1);
+});
+
+await check('STREAM-BANK rule 16 (AL): Copy report copies allowlisted fields only on explicit request and redacts secrets', async () => {
+  const reportUnknownErr = buildFailureReport({
+    productVersion: '26.1215.1',
+    surface: 'full-screen',
+    url: 'https://user:s3cr3t@192.168.10.55:8443/live/stream.m3u8?token=tok123&auth=xyz#frag',
+    route: 'mse',
+    errorReason: 'TypeError: http://internal.local/secret-stack',
+  });
+  assert.equal(reportUnknownErr, 'product_version=26.1215.1\nsurface=full-screen\ntransport=hls-mse');
+  for (const forbidden of ['user', 's3cr3t', '192.168.10.55', 'tok123', 'xyz', 'frag', 'internal.local', 'TypeError', 'secret-stack']) {
+    assert.equal(reportUnknownErr.includes(forbidden), false, `report leaked ${forbidden}`);
+  }
+  assert.equal(classifyFailureCode('http-404'), 'http-404');
+  assert.equal(classifyFailureCode('TypeError: bad'), null);
+  assert.equal(classifyTransportCategory({ surface: 'inline-audio', url: 'https://u:p@10.0.0.1/a.mp3?t=1', route: 'none' }), 'https-audio');
+
+  const store = createStreamsStore({ idbFactory: null });
+  const sensitive = await store.addManual({
+    title: 'Private Secret Cam',
+    url: 'https://alice:hunter2@192.168.1.99/cam.mp3?token=secretToken99',
+  });
+  const copied = [];
+  let networkCalls = 0;
+  const session = createStreamsSession({
+    store,
+    productVersion: '26.1215.1',
+    copyText: async (text) => { copied.push(text); return true; },
+    audioFactory: () => makeFakeMedia(),
+    fetchImpl: async () => {
+      networkCalls += 1;
+      return { ok: false, status: 404, url: sensitive.channel.url };
+    },
+  });
+  await session.init();
+  session.playChannel(sensitive.channel.id);
+  await flushMicrotasks(20);
+  assert.equal(copied.length, 0);
+  assert.equal(session.state.failureDialog.copyStatus, null);
+
+  const callsBeforeCopy = networkCalls;
+  const res = await session.copyFailureReport();
+  assert.equal(res.ok, true);
+  assert.equal(copied.length, 1);
+  assert.equal(copied[0], 'product_version=26.1215.1\nsurface=inline-audio\ntransport=https-audio\nfailure_code=http-404');
+  for (const forbidden of ['alice', 'hunter2', '192.168.1.99', 'secretToken99', 'Private Secret Cam']) {
+    assert.equal(copied[0].includes(forbidden), false, `clipboard leaked ${forbidden}`);
+  }
+  assert.equal(networkCalls, callsBeforeCopy);
+  assert.ok(session.state.failureDialog);
+  assert.equal(session.state.failureDialog.copyStatus, 'copied');
+  assert.equal(session.state.sources.length, 1);
+});
+
+await check('STREAM-BANK rule 16 (AM.7) & 2.18 (item AN): Retry starts fresh prepare and delivery-web-v1 route is unchanged', async () => {
+  assert.equal(
+    BROWSER_CATALOG_URL,
+    'https://raw.githubusercontent.com/SerZhyAle/FastMediaSorter_mob_v2/delivery-web-v1/stream-catalog.zip',
+  );
+  const store = createStreamsStore({ idbFactory: null });
+  await store.mergeCatalog([{ title: 'Silent Radio', url: 'https://silent.example/live.mp3', mediaKind: 'AUDIO' }]);
+  const ft = makeFakeTimers();
+  const session = createStreamsSession({
+    store,
+    timers: ft.timers,
+    audioFactory: () => makeFakeMedia(),
+    fetchImpl: async () => { throw new TypeError('cors blocked'); },
+  });
+  await session.init();
+  const ch = session.state.visible[0];
+  session.playChannel(ch.id);
+  await flushMicrotasks(20);
+  assert.equal(session.state.failureDialog, null);
+
+  ft.advance(FIRST_CONNECT_TIMEOUT_MS + 1);
+  assert.ok(session.state.failureDialog);
+  assert.equal(session.state.failureDialog.failureCode, 'timeout');
+  assert.equal(session.state.failureDialog.retryable, true);
+
+  assert.equal(session.retryFailedChannel(), true);
+  assert.equal(session.state.failureDialog, null);
+  await flushMicrotasks(20);
+  ft.advance(FIRST_CONNECT_TIMEOUT_MS + 1);
+  assert.ok(session.state.failureDialog);
+  assert.equal(session.state.failureDialog.failureCode, 'timeout');
+});
+
+await check('STREAM-BANK rule 16 DOM view: renders ownership actions, confirmation, Escape/backdrop Keep, and hidden panel', async () => {
+  const prevDocument = globalThis.document;
+  const doc = makeViewDom();
+  globalThis.document = doc;
+  try {
+    const store = createStreamsStore({ idbFactory: null });
+    await store.mergeCatalog([{ title: 'Dom Cat', url: 'https://dom.example/cat.mp3', mediaKind: 'AUDIO' }]);
+    const manual = await store.addManual({ title: 'Dom User', url: 'https://dom.example/user.mp3' });
+    const ft = makeFakeTimers();
+    let view;
+    const session = createStreamsSession({
+      store,
+      timers: ft.timers,
+      audioFactory: () => makeFakeMedia(),
+      copyText: async () => true,
+      fetchImpl: async () => ({ ok: false, status: 404, url: 'https://dom.example/x.mp3' }),
+      onChange: () => view?.update(),
+    });
+    await session.init();
+    view = createStreamsView({
+      session,
+      getStrings: () => getStreamsStrings('en'),
+    });
+
+    const cat = session.state.visible.find((r) => r.title === 'Dom Cat');
+    session.playChannel(cat.id);
+    await flushMicrotasks(20);
+    assert.ok(view.root.querySelector('[data-command="streams.failureCopyReport"]'));
+    assert.ok(view.root.querySelector('[data-command="streams.failureHide"]'));
+    assert.ok(view.root.querySelector('[data-command="streams.failureKeep"]'));
+    assert.equal(view.root.querySelector('[data-command="streams.failureDelete"]'), null);
+
+    // Backdrop click acts as Keep
+    const overlay = view.root.querySelector('#streams-failure-overlay');
+    overlay.dispatchEvent({ type: 'click', target: overlay, preventDefault() {}, stopPropagation() {} });
+    assert.equal(session.state.failureDialog, null);
+
+    // Hide via card -> Hidden toolbar button -> Show restores
+    view.root.querySelector('[data-command="streams.cardHide"]').click();
+    await flushMicrotasks(20);
+    assert.equal(session.state.hiddenCatalogCount, 1);
+    const hiddenBtn = view.root.querySelector('[data-command="streams.toggleHidden"]');
+    assert.equal(hiddenBtn.hidden, false);
+    hiddenBtn.click();
+    assert.ok(view.root.querySelector('#streams-hidden-catalog-panel'));
+    view.root.querySelector('[data-command="streams.hiddenShow"]').click();
+    await flushMicrotasks(20);
+    assert.equal(session.state.hiddenCatalogCount, 0);
+
+    // User-owned Delete confirmation + Escape dismiss + confirm
+    session.playChannel(manual.channel.id);
+    await flushMicrotasks(20);
+    view.root.querySelector('[data-command="streams.failureDelete"]').click();
+    const confirmDlg = view.root.querySelector('#streams-delete-confirm-dialog');
+    assert.ok(confirmDlg);
+    assert.ok(confirmDlg.textContent.includes('Dom User'));
+    confirmDlg.dispatchEvent({ type: 'keydown', key: 'Escape', target: confirmDlg, preventDefault() {}, stopPropagation() {} });
+    assert.equal(session.state.failureDialog.confirmingDelete, false);
+    view.root.querySelector('[data-command="streams.failureDelete"]').click();
+    view.root.querySelector('[data-command="streams.failureDeleteConfirm"]').click();
+    await flushMicrotasks(20);
+    assert.equal(session.state.sources.some((r) => r.id === manual.channel.id), false);
+  } finally {
+    globalThis.document = prevDocument;
+  }
 });
 
 console.log(`STREAMS: PASS (${passed} checks)`);

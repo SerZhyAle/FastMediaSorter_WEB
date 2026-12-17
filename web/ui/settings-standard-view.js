@@ -1,4 +1,4 @@
-import { commandButton, element, markUnavailable } from './components.js';
+import { commandButton, element, markUnavailable, openNativeDialog } from './components.js';
 import { fill, formatTime, messageBlock, section } from './account-parts.js';
 import { accountMessage, settingsStandardHonestText } from '../app/account-messages.js';
 import { SETTINGS_GROUPS } from '../app/settings-standard.js';
@@ -12,11 +12,7 @@ function openGroupDialog({ mode, root, strings, onConfirm, onDialogClose }) {
   const titleId = 'settings-standard-dialog-title';
   const descId = 'settings-standard-dialog-desc';
   const hintId = 'settings-standard-dialog-hint';
-  const dialog = element('dialog', {
-    class: 'account-dialog settings-standard-dialog',
-    'aria-labelledby': titleId,
-    'aria-describedby': descId,
-  });
+  let closeDialog = () => {};
 
   const checkboxes = [];
   const groupRows = SETTINGS_GROUPS.map((group) => {
@@ -26,13 +22,13 @@ function openGroupDialog({ mode, root, strings, onConfirm, onDialogClose }) {
       type: 'checkbox',
       id: inputId,
       value: group.id,
-      class: 'boolean-check',
+      class: 'boolean-check uk-checkbox',
       'aria-describedby': descNodeId,
     });
     input.checked = true;
     checkboxes.push(input);
     return element('div', { class: 'settings-standard-group-row' }, [
-      element('label', { for: inputId, class: 'settings-standard-group-label' }, [
+      element('label', { for: inputId, class: 'settings-standard-group-label uk-check' }, [
         input,
         element('span', { class: 'settings-standard-group-title', text: strings[group.labelKey] }),
       ]),
@@ -77,57 +73,46 @@ function openGroupDialog({ mode, root, strings, onConfirm, onDialogClose }) {
     onActivate: () => closeDialog(),
   });
 
-  function closeDialog() {
-    if (typeof dialog.close === 'function') {
-      if (dialog.open) dialog.close();
-      dialog.remove?.();
-    } else {
-      dialog.removeAttribute('open');
-      dialog.remove?.();
-      onDialogClose?.();
-    }
-  }
-
-  dialog.addEventListener('close', () => {
-    dialog.remove?.();
-    onDialogClose?.();
+  const handle = openNativeDialog({
+    root,
+    className: 'account-dialog settings-standard-dialog',
+    title: isSave ? strings.settingsStandardSaveDialogTitle : strings.settingsStandardReadDialogTitle,
+    titleId,
+    describedBy: descId,
+    width: 'medium',
+    initialFocus: cancelBtn,
+    onClose: onDialogClose,
+    body: [
+      element('p', { id: descId, text: isSave ? strings.settingsStandardSaveConfirmText : strings.settingsStandardReadConfirmText }),
+      element('div', { class: 'command-row' }, [
+        commandButton({
+          id: 'settingsStandard.selectAll',
+          label: strings.settingsStandardSelectAll,
+          rank: 'secondary',
+          onActivate: () => {
+            for (const box of checkboxes) box.checked = true;
+            syncSelection();
+          },
+        }),
+        commandButton({
+          id: 'settingsStandard.selectNone',
+          label: strings.settingsStandardSelectNone,
+          rank: 'secondary',
+          onActivate: () => {
+            for (const box of checkboxes) box.checked = false;
+            syncSelection();
+          },
+        }),
+      ]),
+      element('fieldset', { class: 'settings-standard-groups' }, [
+        element('legend', { text: strings.settingsStandardGroupsLegend }),
+        ...groupRows,
+      ]),
+      hintNode,
+    ],
+    answers: [cancelBtn, confirmBtn],
   });
-
-  dialog.append(
-    element('h3', { id: titleId, text: isSave ? strings.settingsStandardSaveDialogTitle : strings.settingsStandardReadDialogTitle }),
-    element('p', { id: descId, text: isSave ? strings.settingsStandardSaveConfirmText : strings.settingsStandardReadConfirmText }),
-    element('div', { class: 'command-row' }, [
-      commandButton({
-        id: 'settingsStandard.selectAll',
-        label: strings.settingsStandardSelectAll,
-        rank: 'secondary',
-        onActivate: () => {
-          for (const box of checkboxes) box.checked = true;
-          syncSelection();
-        },
-      }),
-      commandButton({
-        id: 'settingsStandard.selectNone',
-        label: strings.settingsStandardSelectNone,
-        rank: 'secondary',
-        onActivate: () => {
-          for (const box of checkboxes) box.checked = false;
-          syncSelection();
-        },
-      }),
-    ]),
-    element('fieldset', { class: 'settings-standard-groups' }, [
-      element('legend', { text: strings.settingsStandardGroupsLegend }),
-      ...groupRows,
-    ]),
-    hintNode,
-    element('div', { class: 'command-row account-actions' }, [cancelBtn, confirmBtn]),
-  );
-
-  root.append(dialog);
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
-  cancelBtn.focus();
+  closeDialog = handle.close;
 }
 
 export function settingsStandardSection({ state, strings, language, host, root, handlers }) {

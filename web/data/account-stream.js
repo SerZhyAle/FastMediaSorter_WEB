@@ -97,14 +97,35 @@ export function commandResultEnvelope(members) {
   return ordered('command-result', members, ['toDeviceId', 'requestId', 'box']);
 }
 
-// Broadcasts and casts (7.4, 7.6, 7.8, items DT, DV, DX): `broadcast` is the record, `verifiers` the
+export function scheduleRequestEnvelope(members) {
+  return ordered('schedule-request', members, ['toDeviceId', 'requestId', 'box']);
+}
+
+export function scheduleResultEnvelope(members) {
+  return ordered('schedule-result', members, ['toDeviceId', 'requestId', 'box']);
+}
+
+// Sealed ticket channel sender frames (DEVICE-EXCHANGE 1.20/1.21 items GK and GR).
+export function ticketPutEnvelope(members) {
+  return ordered('ticket-put', members, ['packetId', 'size', 'box']);
+}
+
+export function ticketStateEnvelope(members) {
+  return ordered('ticket-state', members, ['packetIds']);
+}
+
+export function ticketProjectsGetEnvelope() {
+  return envelope('ticket-projects-get');
+}
+
+// Broadcasts and casts (7.4, 7.6, 7.8, items DT, DV, DX, HR): `broadcast` is the record, `verifiers` the
 // listener pairs - `[]` exactly when the person chose no password.
 export function broadcastStartEnvelope(members) {
-  return ordered('broadcast-start', members, ['broadcast', 'maxListeners', 'verifiers']);
+  return ordered('broadcast-start', members, ['broadcast', 'maxListeners', 'keyframeHint', 'verifiers']);
 }
 
 export function broadcastUpdateEnvelope(members) {
-  return ordered('broadcast-update', members, ['broadcast', 'maxListeners', 'verifiers']);
+  return ordered('broadcast-update', members, ['broadcast', 'maxListeners', 'keyframeHint', 'verifiers']);
 }
 
 export function broadcastEndEnvelope(members) {
@@ -145,6 +166,9 @@ export function readWelcome(message) {
     keepaliveSeconds: Number.isFinite(message.keepaliveSeconds) ? message.keepaliveSeconds : null,
     features: Object.freeze(Array.isArray(message.features) ? message.features.filter((item) => typeof item === 'string') : []),
     serverVersion: typeof message.serverVersion === 'string' ? message.serverVersion : '',
+    ticketBytes: Number.isSafeInteger(message.ticketBytes) && message.ticketBytes > 0 ? message.ticketBytes : null,
+    ticketsPerAccount: Number.isSafeInteger(message.ticketsPerAccount) && message.ticketsPerAccount > 0 ? message.ticketsPerAccount : null,
+    ticketBytesPerAccount: Number.isSafeInteger(message.ticketBytesPerAccount) && message.ticketBytesPerAccount > 0 ? message.ticketBytesPerAccount : null,
   });
 }
 
@@ -214,10 +238,13 @@ export function createAccountStream({
   function onOpening(message) {
     if (message.type === 'enrolled' && typeof message.deviceToken === 'string' && message.deviceToken) {
       phase = 'ready';
+      // DEVICE-EXCHANGE 1.34 item HP: send the first envelope immediately after enrolled/welcome.
+      if (socket.readyState === 1) send(envelope('keepalive'));
       startKeepalive(message.keepaliveSeconds);
       settle({ kind: 'enrolled', deviceToken: message.deviceToken, welcome: readWelcome(message) });
     } else if (message.type === 'welcome') {
       phase = 'ready';
+      if (socket.readyState === 1) send(envelope('keepalive'));
       startKeepalive(message.keepaliveSeconds);
       settle({ kind: 'welcome', welcome: readWelcome(message) });
     } else if (message.type === 'refused') {
@@ -277,6 +304,13 @@ export function createAccountStream({
   function onClose(event) {
     if (phase === 'opening') {
       phase = 'ended';
+      if (!opened && typeof event?.failureKind === 'string' && event.failureKind) {
+        settle({
+          kind: event.failureKind,
+          ...(event.actualFp ? { expectedFp: event.expectedFp ?? '', actualFp: event.actualFp } : {}),
+        });
+        return;
+      }
       settle({ kind: opened ? 'unanswered' : (event?.code === tlsFailedCode ? 'tls-failed' : 'unreachable') });
       return;
     }

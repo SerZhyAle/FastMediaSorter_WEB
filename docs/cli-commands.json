@@ -1,0 +1,632 @@
+{
+  "schemaVersion": 1,
+  "product": "FastMediaSorter Agent Client",
+  "exe": "fms-agent",
+  "cliVersion": "1.0",
+  "commands": [
+    {
+      "name": "commands",
+      "aliases": [
+        "verbs"
+      ],
+      "summary": "Print the command manifest of fms-agent (with no device argument), or list remote commands accepted by one named device.",
+      "synopsis": "fms-agent commands [<device-name-or-id>] [--json]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": false,
+          "description": "Optional target device name or deviceId to list its remote commands instead of fms-agent's own manifest."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the manifest or remote command list as one JSON line."
+        }
+      ],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "printed"
+        },
+        {
+          "code": 1,
+          "meaning": "not connected, device unsupported, or remote target refused"
+        },
+        {
+          "code": 10,
+          "meaning": "device name matches more than one device, or bad arguments"
+        },
+        {
+          "code": 11,
+          "meaning": "device not found or vault busy"
+        },
+        {
+          "code": 12,
+          "meaning": "agent revoked or remote target denied permission"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "fms-agent commands --json | ConvertFrom-Json",
+          "expect": "exit 0; the fms-agent manifest object matching docs/cli-commands.json"
+        },
+        {
+          "shell": "powershell",
+          "line": "fms-agent commands \"Studio PC\"",
+          "expect": "exit 0; readable list of remote verbs and access states on Studio PC"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "version",
+      "aliases": [
+        "--version",
+        "-v"
+      ],
+      "summary": "Print the agent client product name, version and cliVersion.",
+      "synopsis": "fms-agent version [--json]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print product, version and cliVersion as one JSON line."
+        }
+      ],
+      "returns": [
+        {
+          "name": "product",
+          "kind": "string",
+          "description": "product display name"
+        },
+        {
+          "name": "version",
+          "kind": "string",
+          "description": "agent client version"
+        },
+        {
+          "name": "cliVersion",
+          "kind": "string",
+          "description": "command set version"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "printed"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "fms-agent version",
+          "expect": "exit 0; one line with product name, version and cliVersion"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "help",
+      "aliases": [
+        "--help",
+        "-h",
+        "-?"
+      ],
+      "summary": "Show command usage or detailed help for one command.",
+      "synopsis": "fms-agent help [<command>]",
+      "args": [
+        {
+          "name": "command",
+          "kind": "string",
+          "required": false,
+          "description": "Optional command name to describe in detail."
+        }
+      ],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "help printed"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "fms-agent --help",
+          "expect": "exit 0; summary of all commands and global options"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "status",
+      "aliases": [],
+      "summary": "Show whether this computer's agent client is connected to an exchange account, its device name, and whether it was revoked.",
+      "synopsis": "fms-agent status [--json]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print enrollment status as one JSON line."
+        }
+      ],
+      "returns": [
+        {
+          "name": "enrolled",
+          "kind": "bool",
+          "description": "true when connected and not revoked"
+        },
+        {
+          "name": "deviceName",
+          "kind": "string",
+          "description": "registered device name on the account"
+        },
+        {
+          "name": "host",
+          "kind": "string",
+          "description": "exchange server host:port"
+        },
+        {
+          "name": "login",
+          "kind": "string",
+          "description": "account login"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "connected"
+        },
+        {
+          "code": 1,
+          "meaning": "not connected or revoked"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "fms-agent status",
+          "expect": "exit 0 with device name and account, or exit 1 with connect instructions"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "devices",
+      "aliases": [
+        "targets"
+      ],
+      "summary": "List account devices with reachability and what this agent is allowed to do on each device.",
+      "synopsis": "fms-agent devices [--no-permissions] [--json]",
+      "args": [
+        {
+          "name": "no-permissions",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Skip probing reachable devices for their allowed command lists."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the targets and otherDevices arrays as one JSON line."
+        }
+      ],
+      "returns": [
+        {
+          "name": "targets",
+          "kind": "array",
+          "description": "command-capable devices with deviceName, program, presence, reachable, and permissions"
+        },
+        {
+          "name": "otherDevices",
+          "kind": "array",
+          "description": "account devices that do not accept remote commands"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 15000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "listed"
+        },
+        {
+          "code": 1,
+          "meaning": "not connected"
+        },
+        {
+          "code": 2,
+          "meaning": "server unreachable or timed out"
+        },
+        {
+          "code": 11,
+          "meaning": "vault busy"
+        },
+        {
+          "code": 12,
+          "meaning": "agent revoked or signed out"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "fms-agent devices",
+          "expect": "exit 0; one readable line per device with reachability and allowed commands"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "enroll",
+      "aliases": [
+        "connect"
+      ],
+      "summary": "Connect this computer once to an exchange account using a pairing code from Share Manager (owner act; stores keys in the OS vault).",
+      "synopsis": "fms-agent enroll [--connection-string <str> | --host <host:port> --login <user> [--fp <sha256>]] (--secret-file <path> | --stdin-secret) [--pairing-code] [--name <name>] [--replace] [--json]",
+      "args": [
+        {
+          "name": "connection-string",
+          "kind": "string",
+          "required": false,
+          "description": "FMSEXCH1 connection string carrying server host, optional fingerprint and login."
+        },
+        {
+          "name": "host",
+          "kind": "string",
+          "required": false,
+          "description": "Exchange server host:port when not using --connection-string."
+        },
+        {
+          "name": "fp",
+          "kind": "string",
+          "required": false,
+          "description": "Expected server TLS leaf certificate fingerprint (SHA256:...)."
+        },
+        {
+          "name": "login",
+          "kind": "string",
+          "required": false,
+          "description": "Account login name."
+        },
+        {
+          "name": "secret-file",
+          "kind": "path",
+          "required": false,
+          "description": "Read the pairing code or password from a UTF-8 file instead of command-line arguments."
+        },
+        {
+          "name": "stdin-secret",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Read the pairing code or password from standard input."
+        },
+        {
+          "name": "pairing-code",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Treat the supplied secret as a one-time pairing code from Share Manager."
+        },
+        {
+          "name": "name",
+          "kind": "string",
+          "required": false,
+          "description": "Visible device name on the account (default: Agent on <computer-name>)."
+        },
+        {
+          "name": "replace",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Replace an existing enrollment to a different account."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print result as one JSON line."
+        }
+      ],
+      "returns": [
+        {
+          "name": "deviceId",
+          "kind": "string",
+          "description": "enrolled device identifier"
+        },
+        {
+          "name": "deviceName",
+          "kind": "string",
+          "description": "registered device name"
+        },
+        {
+          "name": "host",
+          "kind": "string",
+          "description": "exchange server host:port"
+        },
+        {
+          "name": "login",
+          "kind": "string",
+          "description": "account login"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "connected and saved in OS vault"
+        },
+        {
+          "code": 1,
+          "meaning": "server refused credentials or certificate mismatch"
+        },
+        {
+          "code": 10,
+          "meaning": "missing or invalid connection arguments"
+        },
+        {
+          "code": 11,
+          "meaning": "vault busy"
+        },
+        {
+          "code": 12,
+          "meaning": "already connected to another account without --replace"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "'ABCD-1234' | fms-agent enroll --connection-string 'FMSEXCH1:x=relay.local%3A8443&u=owner' --pairing-code --stdin-secret",
+          "expect": "exit 0; prints Connected as \"Agent on <PC>\""
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "run",
+      "aliases": [],
+      "summary": "Run a remote command on one named device, or a harmless read-only query on all devices with --all; pictures and long outputs save to a file.",
+      "synopsis": "fms-agent run (<device-name-or-id> | --all) <verb> [--args <json>] [--ttl <seconds>] [--timeout <ms>] [--out <path>] [--json]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": false,
+          "description": "Target device name (or unique prefix/substring) or deviceId; omit when using --all."
+        },
+        {
+          "name": "all",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Send a harmless read-only verb (status, version, device status, exchange status, broadcast list, device volume-get, commands) to every controllable device at once."
+        },
+        {
+          "name": "verb",
+          "kind": "string",
+          "required": true,
+          "description": "Remote command verb name (multi-word verbs such as device status work quoted or unquoted)."
+        },
+        {
+          "name": "args",
+          "kind": "string",
+          "required": false,
+          "description": "JSON object of arguments for the remote verb."
+        },
+        {
+          "name": "ttl",
+          "kind": "int",
+          "required": false,
+          "default": 120,
+          "description": "Request TTL in seconds (10 to 600)."
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "description": "Wait timeout in milliseconds (1000 to 690000)."
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "required": false,
+          "description": "Save command output or image bytes to this path (alias: --result)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the answer as one JSON line."
+        }
+      ],
+      "returns": [
+        {
+          "name": "status",
+          "kind": "string",
+          "description": "done, accepted, refused, busy, or failed"
+        },
+        {
+          "name": "exit",
+          "kind": "int",
+          "description": "target answer exit code"
+        },
+        {
+          "name": "data",
+          "kind": "object",
+          "description": "structured answer data (or savedTo/bytes when saved to a file)"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 90000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "command completed"
+        },
+        {
+          "code": 1,
+          "meaning": "device unsupported, key error, or not connected"
+        },
+        {
+          "code": 2,
+          "meaning": "target offline, unreachable, or timed out"
+        },
+        {
+          "code": 10,
+          "meaning": "bad arguments, unknown verb, or ambiguous device name"
+        },
+        {
+          "code": 11,
+          "meaning": "device not found or vault busy"
+        },
+        {
+          "code": 12,
+          "meaning": "not permitted on target, revoked, or verb refused for --all"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "fms-agent run --all device status",
+          "expect": "exit 0; one readable line per device with battery, screen and reachability"
+        },
+        {
+          "shell": "powershell",
+          "line": "fms-agent run \"Pixel 8\" \"device notify\" --args '{\"title\":\"Build\",\"body\":\"Done\"}'",
+          "expect": "exit 0; notification shown on Pixel 8 and recorded in its log"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "forget",
+      "aliases": [],
+      "summary": "Sign this computer's agent out (best-effort server revoke) and clear its local OS secret store.",
+      "synopsis": "fms-agent forget [--json]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print outcome and serverTold as one JSON line."
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "signed-out or none"
+        },
+        {
+          "name": "serverTold",
+          "kind": "bool",
+          "description": "true when the server accepted the revoke frame"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 15000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "cleared local vault"
+        },
+        {
+          "code": 11,
+          "meaning": "vault busy"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "fms-agent forget",
+          "expect": "exit 0; prints whether the server was told and clears local credentials"
+        }
+      ],
+      "since": "1.0"
+    },
+    {
+      "name": "mcp",
+      "aliases": [],
+      "summary": "Start the stdio MCP tool server over the installed connection for any MCP-capable AI agent.",
+      "synopsis": "fms-agent mcp",
+      "args": [],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 0,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "MCP stdio session ended cleanly"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "fms-agent mcp",
+          "expect": "serves JSON-RPC 2.0 MCP tools (remote_status, remote_list_targets, remote_list_commands, remote_run_command, remote_run_all) over stdio"
+        }
+      ],
+      "since": "1.0"
+    }
+  ]
+}

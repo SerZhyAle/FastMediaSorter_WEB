@@ -211,7 +211,7 @@ export function hostSettingsSectionView({ serverStatus, host, strings, section }
   ];
   return section('admin-host', strings.adminHostTitle, [
     element('p', { class: 'explanation', text: strings.adminHostHint }),
-    element('ul', { class: 'admin-list' }, items),
+    element('ul', { class: 'admin-list uk-list-frame' }, items),
   ]);
 }
 

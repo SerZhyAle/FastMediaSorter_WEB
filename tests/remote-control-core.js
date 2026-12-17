@@ -1,7 +1,7 @@
 import { log } from '../web/data/log.js';
 import { replayChecks, runReplay } from './remote-control-replay.js';
 
-const declaredChecks = 12;
+const declaredChecks = 16;
 const smokeClock = 'real';
 const results = document.getElementById('results');
 const lines = [];

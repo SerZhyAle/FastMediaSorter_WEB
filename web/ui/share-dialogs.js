@@ -3,7 +3,7 @@ import {
   MANIFEST_SHARE_ACCEPT,
   SHARE_LIMITS,
 } from '../app/sharing.js';
-import { commandButton, element, markUnavailable } from './components.js';
+import { commandButton, dialogPanel, element, markUnavailable } from './components.js';
 
 // Dialog builders for F121 ("Send to..") and F122 (Web Share Target incoming review),
 // implementing SYSTEM-SHARING 0.2 rules 1-5 with honest per-engine fallbacks.
@@ -155,32 +155,25 @@ export function buildSendToDialog({
     onActivate: () => onClose?.(),
   });
 
-  const dlg = element('section', {
+  return dialogPanel({
     id: 'send-to-dialog',
-    class: 'file-ops-dialog share-dialog',
+    className: 'file-ops-dialog share-dialog',
     role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': ss.sendToTitle,
-  }, [
-    element('h3', { class: 'block-heading', text: ss.sendToTitle }),
-    element('p', { class: 'share-summary', text: summaryText }),
-    plan.mixed
-      ? element('p', { class: 'local-note', text: fill(ss.sendToMixedNotice, { names: plan.skippedNames.join(', ') }) })
-      : null,
-    element('p', { class: 'explanation', text: ss.sendToSystemHint }),
-    element('div', { class: 'command-row' }, [systemBtn, downloadBtn, copyBtn, printBtn, closeBtn]),
-    statusLine,
-  ]);
-
-  dlg.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose?.();
-    }
+    ariaModal: 'true',
+    ariaLabel: ss.sendToTitle,
+    title: ss.sendToTitle,
+    width: 'medium',
+    body: [
+      element('p', { class: 'share-summary', text: summaryText }),
+      plan.mixed
+        ? element('p', { class: 'local-note', text: fill(ss.sendToMixedNotice, { names: plan.skippedNames.join(', ') }) })
+        : null,
+      element('p', { class: 'explanation', text: ss.sendToSystemHint }),
+      statusLine,
+    ],
+    answers: [systemBtn, downloadBtn, copyBtn, printBtn, closeBtn],
+    onEscape: () => onClose?.(),
   });
-
-  return dlg;
 }
 
 export function buildIncomingShareDialog({
@@ -353,7 +346,10 @@ export function buildIncomingShareDialog({
           text: fill(ss.incomingFilesHeading, { count: payload.files.length, size: formatSize(payload.totalBytes) }),
         }),
         element('ul', { class: 'share-items' }, payload.files.map((file) => (
-          element('li', { text: `${file.name} (${file.type || 'application/octet-stream'}, ${formatSize(file.size)})` })
+          element('li', {}, [
+            element('bdi', { dir: 'ltr', text: file.name }),
+            document.createTextNode(` (${file.type || 'application/octet-stream'}, ${formatSize(file.size)})`),
+          ])
         ))),
         element('div', { class: 'command-row' }, [
           commandButton({
@@ -377,7 +373,7 @@ export function buildIncomingShareDialog({
     if (payload.link) {
       payloadChildren.push(element('div', { class: 'share-section share-link-box' }, [
         element('h4', { class: 'block-heading', text: ss.incomingLinkHeading }),
-        element('p', { class: 'share-link-url', text: payload.link.url }),
+        element('p', { class: 'share-link-url ltr-token', dir: 'ltr', text: payload.link.url }),
         element('div', { class: 'command-row' }, [
           commandButton({
             id: 'incoming.openLinkViewer',
@@ -438,28 +434,21 @@ export function buildIncomingShareDialog({
     onActivate: () => onClose?.(),
   });
 
-  const dlg = element('section', {
+  return dialogPanel({
     id: 'incoming-share-dialog',
-    class: 'file-ops-dialog share-dialog',
+    className: 'file-ops-dialog share-dialog',
     role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': ss.incomingTitle,
-  }, [
-    element('h3', { class: 'block-heading', text: ss.incomingTitle }),
-    targetNotice,
-    ...payloadChildren,
-    pasteForm,
-    statusLine,
-    element('div', { class: 'command-row' }, [closeBtn]),
-  ]);
-
-  dlg.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose?.();
-    }
+    ariaModal: 'true',
+    ariaLabel: ss.incomingTitle,
+    title: ss.incomingTitle,
+    width: 'medium',
+    body: [
+      targetNotice,
+      ...payloadChildren,
+      pasteForm,
+      statusLine,
+    ],
+    answers: [closeBtn],
+    onEscape: () => onClose?.(),
   });
-
-  return dlg;
 }

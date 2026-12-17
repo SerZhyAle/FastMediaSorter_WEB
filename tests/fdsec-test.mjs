@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   deriveKeys,
   FdSecOutcome,
@@ -17,7 +18,16 @@ import { log } from '../web/data/log.js';
 import { buildReport } from '../web/app/diagnostic-report.js';
 import { exportSettingsBackup } from '../web/app/settings-backup.js';
 
-const VECTORS_ROOT = 'P:/Contracts/secure-container/vectors';
+function resolveContractsRoot() {
+  if (process.env.SZA_CONTRACTS_ROOT) return process.env.SZA_CONTRACTS_ROOT;
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const claudeText = fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8');
+  const match = claudeText.match(/catalog at `([^`]+)`/);
+  if (!match) throw new Error('FDSEC-FORMAT: cannot locate contracts catalog (set SZA_CONTRACTS_ROOT)');
+  return match[1];
+}
+
+const VECTORS_ROOT = path.join(resolveContractsRoot(), 'secure-container', 'vectors');
 const FILEDO_EXE = 'C:/GD/tc/SZA/_APP/filedo.exe';
 
 function fromHex(hex) {

@@ -56,6 +56,18 @@ function commandCapableOf(record) {
   return Array.isArray(record.capabilities) && record.capabilities.includes('command-v1');
 }
 
+function scheduleCapableOf(record) {
+  return Array.isArray(record.capabilities) && record.capabilities.includes('schedule-v1');
+}
+
+function rolesOf(record) {
+  return Object.freeze(Array.isArray(record.roles) ? record.roles.filter((item) => typeof item === 'string') : []);
+}
+
+function ticketInboxOf(record) {
+  return Array.isArray(record.roles) && record.roles.includes('ticket-inbox');
+}
+
 function byName(left, right) {
   return String(left.name ?? left.title ?? '').localeCompare(String(right.name ?? right.title ?? ''));
 }
@@ -168,8 +180,11 @@ export function createDirectoryModel({ selfId, selfKey, trust = new Map() }) {
         presence: record.presence === 'online' ? 'online' : 'offline',
         lastSeen: typeof record.lastSeen === 'string' ? record.lastSeen : '',
         state: stateOf(record),
+        roles: rolesOf(record),
+        ticketInbox: ticketInboxOf(record),
         capabilities: capabilitiesOf(record),
         commandCapable: commandCapableOf(record),
+        scheduleCapable: scheduleCapableOf(record),
         resources: [...resources.values()].filter((item) => item.deviceId === record.deviceId).sort(byName).map((item) => Object.freeze({
           resourceId: item.resourceId,
           name: typeof item.name === 'string' && item.name ? item.name : item.resourceId,
@@ -177,6 +192,7 @@ export function createDirectoryModel({ selfId, selfKey, trust = new Map() }) {
           supported: item.kind === 'sftp-share',
           locked: item.protection !== undefined && item.protection !== null,
           unknownProtection: item.protection !== undefined && item.protection !== null && item.protection?.scheme !== 'pin-v1',
+          unsealed: !item.sealedAccess && Boolean(item.access),
         })),
         broadcasts: [...broadcasts.values()].filter((item) => item.deviceId === record.deviceId).sort(byName).map((item) => Object.freeze({
           broadcastId: item.broadcastId,
@@ -194,6 +210,15 @@ export function createDirectoryModel({ selfId, selfKey, trust = new Map() }) {
     recipients() {
       return [...devices.values()]
         .filter((record) => stateOf(record) === null)
+        .sort((left, right) => seenAt(right) - seenAt(left))
+        .slice(0, maxRecipients)
+        .map((record) => Object.freeze({ deviceId: record.deviceId, publicKey: keyOf(record) }));
+    },
+
+    // Item GI: the devices of the entry that declared role `ticket-inbox` and hold a trusted e2eKey, at most 40.
+    ticketRecipients() {
+      return [...devices.values()]
+        .filter((record) => ticketInboxOf(record) && stateOf(record) === null)
         .sort((left, right) => seenAt(right) - seenAt(left))
         .slice(0, maxRecipients)
         .map((record) => Object.freeze({ deviceId: record.deviceId, publicKey: keyOf(record) }));
@@ -256,8 +281,11 @@ export function createDirectoryModel({ selfId, selfKey, trust = new Map() }) {
         presence: record.presence === 'online' ? 'online' : 'offline',
         lastSeen: typeof record.lastSeen === 'string' ? record.lastSeen : '',
         state: stateOf(record),
+        roles: rolesOf(record),
+        ticketInbox: ticketInboxOf(record),
         capabilities: capabilitiesOf(record),
         commandCapable: commandCapableOf(record),
+        scheduleCapable: scheduleCapableOf(record),
       });
     },
 
@@ -397,6 +425,7 @@ export function createDirectorySession({
         supported: live ? live.folder.supported : item.kind === 'sftp-share',
         locked: live ? live.folder.locked : item.locked === true,
         unknownProtection: live ? live.folder.unknownProtection : false,
+        unsealed: live ? live.folder.unsealed : false,
         status,
       });
     });
@@ -652,6 +681,10 @@ export function createDirectorySession({
 
     recipients() {
       return model ? model.recipients() : [];
+    },
+
+    ticketRecipients() {
+      return model ? model.ticketRecipients() : [];
     },
 
     trusts(deviceId, fromKey) {

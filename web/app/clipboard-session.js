@@ -221,8 +221,18 @@ export function createClipboardSession({ account, directory, onChange = () => {}
     if (refuse()) return false;
     const self = account.self();
     const recipients = directory.recipients();
-    if (!self || recipients.length === 0) {
+    if (!self) {
       local('clipboardNotConnected');
+      return false;
+    }
+    const dirReady = directory.state?.phase === 'ready' && Array.isArray(directory.state?.devices);
+    if (dirReady && directory.state.devices.length > 0 && directory.state.devices.every((device) => device.self)) {
+      row('no-other-device');
+      return false;
+    }
+    if (recipients.length === 0) {
+      if (dirReady) row(directory.state.devices.some((device) => !device.self) ? 'e2e-missing' : 'no-other-device');
+      else local('clipboardNotConnected');
       return false;
     }
     const source = sourceOf(value);

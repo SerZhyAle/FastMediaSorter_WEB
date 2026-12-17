@@ -1,4 +1,4 @@
-// The check ladder of a connection that does not work (DEVICE-EXCHANGE item CY, read against 1.17): fifteen
+// The check ladder of a connection that does not work (DEVICE-EXCHANGE item CY, read against 1.34): fifteen
 // steps with fixed ids, a fixed order and the programs' words, one language at a time and never reworded.
 // `applies` says where a step makes sense: `network` - the server is on the person's own network,
 // `internet` - it is reached from outside, `any` - both.
@@ -97,9 +97,9 @@ const ladder = Object.freeze([
   Object.freeze({
     id: 'invitation',
     applies: 'any',
-    en: 'Check the invitation or ask for a new one: each works once, and this one may be wrong, used or withdrawn.',
-    ru: 'Проверьте приглашение или попросите новое: каждое работает один раз, а это может быть неверным, уже использованным или отозванным.',
-    uk: 'Перевірте запрошення або попросіть нове: кожне працює один раз, а це може бути неправильним, уже використаним або відкликаним.',
+    en: 'Check the invitation or ask for a new one: this one may be wrong, already used or withdrawn.',
+    ru: 'Проверьте приглашение или попросите новое: это может быть неверным, уже использованным или отозванным.',
+    uk: 'Перевірте запрошення або попросіть нове: це може бути неправильним, уже використаним або відкликаним.',
   }),
   Object.freeze({
     id: 'device-removed',

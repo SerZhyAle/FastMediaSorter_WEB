@@ -257,7 +257,7 @@ export function createCloudView({
         element('h2', { id: 'cloud-sources-h', class: 'block-heading', text: cs.cloudSourcesHeading }),
         element('p', { class: 'cloud-muted', text: cs.cloudSourcesRemoveNote }),
         sourceItems.length > 0
-          ? element('ul', { class: 'cloud-list' }, sourceItems)
+          ? element('ul', { class: 'cloud-list uk-list-frame' }, sourceItems)
           : element('p', { class: 'cloud-muted', text: cs.cloudSourcesEmpty }),
       ]),
     );
@@ -265,11 +265,11 @@ export function createCloudView({
     // 4. Folder browser & transfers
     const browserContent = [];
     if (state.statusNotice) {
-      browserContent.push(element('p', { class: 'cloud-notice', role: 'status', text: formatNotice(state.statusNotice, cs) }));
+      browserContent.push(element('p', { class: 'cloud-notice uk-notice uk-notice-info', role: 'status', text: formatNotice(state.statusNotice, cs) }));
     }
     if (state.browseError) {
       browserContent.push(
-        element('div', { class: 'cloud-alert', role: 'alert' }, [
+        element('div', { class: 'cloud-alert uk-notice uk-notice-error', role: 'alert' }, [
           element('p', { text: `${state.browseError.message} ${cs.cloudErrorRetryHint}` }),
         ]),
       );
@@ -279,7 +279,7 @@ export function createCloudView({
         ? Math.min(100, Math.round((state.activeTransfer.doneBytes / state.activeTransfer.totalBytes) * 100))
         : 0;
       browserContent.push(
-        element('div', { class: 'cloud-notice', role: 'status' }, [
+        element('div', { class: 'cloud-notice uk-notice uk-notice-info', role: 'status' }, [
           element('p', {
             text: fillText(cs.cloudTransferActive, {
               name: state.activeTransfer.label,
@@ -306,14 +306,14 @@ export function createCloudView({
         onchange: () => session.setPendingDeletePermanent(permCheck.checked),
       });
       browserContent.push(
-        element('div', { class: 'cloud-confirm', role: 'dialog', 'aria-labelledby': 'cloud-del-h' }, [
+        element('div', { class: 'cloud-confirm uk-dialog', role: 'dialog', 'aria-labelledby': 'cloud-del-h', 'data-width': 'narrow' }, [
           element('h3', { id: 'cloud-del-h', class: 'block-heading', text: cs.cloudDeleteConfirmTitle }),
           element('p', { text: fillText(cs.cloudDeleteTrashHint, { name: pd.item.name }) }),
-          element('label', { class: 'cloud-row', for: 'cloud-delete-perm' }, [
+          element('label', { class: 'cloud-row uk-check', for: 'cloud-delete-perm' }, [
             permCheck,
             element('span', { text: cs.cloudDeletePermanentLabel }),
           ]),
-          element('div', { class: 'cloud-actions' }, [
+          element('div', { class: 'cloud-actions uk-answer-row' }, [
             commandButton({
               id: 'cloud.deleteCancel',
               label: cs.cloudCancelBtn,
@@ -334,10 +334,10 @@ export function createCloudView({
       const pc = state.pendingConflict;
       const itemName = pc.item?.name || pc.file?.name || '';
       browserContent.push(
-        element('div', { class: 'cloud-confirm', role: 'dialog', 'aria-labelledby': 'cloud-conflict-h' }, [
+        element('div', { class: 'cloud-confirm uk-dialog', role: 'dialog', 'aria-labelledby': 'cloud-conflict-h', 'data-width': 'narrow' }, [
           element('h3', { id: 'cloud-conflict-h', class: 'block-heading', text: cs.cloudConflictTitle }),
           element('p', { text: fillText(cs.cloudConflictPrompt, { name: itemName }) }),
-          element('div', { class: 'cloud-actions' }, [
+          element('div', { class: 'cloud-actions uk-answer-row' }, [
             commandButton({ id: 'cloud.conflictSkip', label: cs.cloudConflictSkip, rank: 'secondary', onActivate: () => session.resolveConflict('skip') }),
             commandButton({ id: 'cloud.conflictRename', label: cs.cloudConflictRename, rank: 'primary', onActivate: () => session.resolveConflict('rename') }),
             commandButton({ id: 'cloud.conflictOverwrite', label: cs.cloudConflictOverwrite, rank: 'danger', onActivate: () => session.resolveConflict('overwrite') }),
@@ -473,7 +473,7 @@ export function createCloudView({
               element('div', { class: 'cloud-item-head' }, [
                 element('div', { class: 'cloud-row' }, [
                   glyph('content.folder'),
-                  element('strong', { text: folder.name }),
+                  element('strong', { dir: 'ltr', class: 'ltr-token', text: folder.name }),
                 ]),
                 commandButton({
                   id: `cloud.openFolder.${folder.id}`,
@@ -547,7 +547,7 @@ export function createCloudView({
             element('li', { class: 'cloud-item', 'data-item-id': file.id }, [
               element('div', { class: 'cloud-item-head' }, [
                 element('div', {}, [
-                  element('strong', { text: file.name }),
+                  element('strong', { dir: 'ltr', class: 'ltr-token', text: file.name }),
                   element('div', { class: 'cloud-item-meta', text: metaParts.join(' - ') }),
                 ]),
                 itemActions,

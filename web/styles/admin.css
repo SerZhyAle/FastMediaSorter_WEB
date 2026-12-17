@@ -38,10 +38,7 @@
 .admin-statement p { margin: 0; }
 .admin-notice:empty { display: none; }
 .admin-notice p { margin: 0; }
-.admin-message {
-  border-inline-start: calc(4px * var(--ui-scale)) solid var(--warning);
-  padding-inline-start: var(--gap);
-}
+.admin-message.uk-notice { align-items: flex-start; }
 .admin-message p { margin: 0 0 calc(4px * var(--ui-scale)); }
 .admin-message-what { font-weight: 600; }
 .admin-message-details summary { cursor: pointer; color: var(--text-muted); }
@@ -72,12 +69,4 @@
 .admin-qr-light { fill: #ffffff; }
 /* fixed-colour: the dark modules of the QR code, as above. */
 .admin-qr-dark { fill: #000000; }
-.admin-dialog {
-  max-inline-size: min(32rem, 90vw);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  padding: var(--group-gap);
-}
-.admin-dialog::backdrop { background: var(--scrim); }
+.admin-dialog { max-inline-size: min(32rem, 90vw); }

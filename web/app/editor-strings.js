@@ -1,6 +1,8 @@
 // Interface strings for media editing, animation-to-MP4 conversion, text/Markdown editing
 // and Notes in EN, RU and UK (checked by tools/locale-parity.py).
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     editImage: 'Edit image',
@@ -389,7 +391,7 @@ const dictionaries = Object.freeze({
 });
 
 export function getEditorStrings(language) {
-  return dictionaries[language] ?? dictionaries.en;
+  return getLoadedDomainStrings('editor', language, dictionaries);
 }
 
 export function missingEditorKeys() {

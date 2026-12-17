@@ -12,6 +12,7 @@ const letterCommands = Object.freeze({
   KeyS: 'slideshow',
   KeyI: 'randomSlideshow',
   KeyU: 'undo',
+  KeyH: 'toggleFavourite',
 });
 
 const playerActionIds = new Set(
@@ -148,6 +149,7 @@ export const commandChords = Object.freeze({
   deleteTrash: 'Delete',
   deletePermanent: 'Shift+Delete',
   undo: 'U',
+  toggleFavourite: 'H',
   copyToSlot: 'Shift+1..0',
 });
 
@@ -174,5 +176,15 @@ export function readerCommand(event) {
   if (event.key === 'PageUp') return 'readerPrev';
   if (event.key === 'PageDown') return 'readerNext';
   if (event.key === 'Escape') return 'closePanel';
+  return null;
+}
+
+// Animated image shortcuts in the local viewer (FMSWEB-0149): Space toggles play/pause,
+// Comma and Period step one frame back or forward.
+export function animationCommand(event) {
+  if (!event || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return null;
+  if (event.key === ' ' || event.code === 'Space') return 'animPlayPause';
+  if (event.code === 'Comma' || event.key === ',') return 'animStepBack';
+  if (event.code === 'Period' || event.key === '.') return 'animStepForward';
   return null;
 }

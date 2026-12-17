@@ -1,0 +1,19 @@
+Ticket packet conformance vector for DEVICE-EXCHANGE 1.12 (rung 1, items FC and FD).
+
+origin:    tools/tests/data/inbox-ticket-vector/ of the sza-unified-rules repository (canon ticket S0045), commit 1a668c2 of 2026-11-11, unchanged since
+adopted:   2026-11-12, byte for byte, by the owner's decision on PROPOSAL-2026-11-11-ticket-packet-kind.md
+generator: the writer probe of the canon's tools/tests/inbox-packet.tests.ps1 rebuilds manifest.json from an ordered reference object and the payload
+           bytes (Write-InboxPacketManifest in tools/harness/portfolio/lib/inbox-packet.ps1); the four payload files are fixed bytes written once
+command:   pwsh -File tools/tests/inbox-packet.tests.ps1, run in the sza-unified-rules repository (writer probe and reader probe replay this vector)
+second product: FastMediaSorter Android replays manifest.json byte for byte before its first send (canon S0045 handed this to its ticket S4554); not yet recorded
+
+The vector is one packet, ticket-vector-s0045-a/. Its manifest says in its own text that it is to be replayed and never filed: a product never
+writes it into a real queue or inbox.
+
+SHA-256 of each file as adopted:
+f04fd0dc6a992c314e0d5ca776bbfe47343b6bbe274c75c0cb9117b4d67463e3  vector.json
+d24baab4374df3606f2afe0ec0403f5dec31d0b28ef5080a1c69da5f3f3d9d76  ticket-vector-s0045-a/manifest.json
+2048e993cd9168c8d4ec87eab0fd985c0cca3a95850c7c6eb4d7c1328ffcea9e  ticket-vector-s0045-a/text.md
+5f3f0a4be9e9eb7e6fbb753f61ea050c26418bcbe887f04140fdc57faee61ff2  ticket-vector-s0045-a/voice-note.m4a
+12fbc866f242cd5e66ed836c07a17b0ff21d73ac33d0d84015be54d145a61172  ticket-vector-s0045-a/screenshot-01.png
+9825475a4a3a6e80628967f3b9ac8211c708e53d877be67ee308416360f86346  ticket-vector-s0045-a/app-log.txt

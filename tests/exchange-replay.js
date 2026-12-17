@@ -750,6 +750,18 @@ export async function runReplay({ vectors, check }) {
       }
     }
     assertEqual(accountMessage('server-no-e2e', 'en').advice, accountMessage('unanswered', 'en').advice, 'server-no-e2e walks the operator step');
+    // DEVICE-EXCHANGE 1.34 item HQ: clipboard send shows `no-other-device` instead of `e2e-missing` when no other device exists.
+    const { a } = await twoDevices();
+    const soloServer = fakeClipboardServer();
+    const soloDir = {
+      state: { phase: 'ready', devices: [{ deviceId: a.deviceId, self: true }] },
+      recipients: () => [{ deviceId: a.deviceId, publicKey: a.publicKey }],
+      trusts: () => true,
+    };
+    const soloSender = clipboardOn(soloServer, a, soloDir, { readClipboard: async () => ({ ok: true, kind: 'text', text: 'solo' }) });
+    await soloSender.online();
+    assertEqual(await soloSender.sendSystemClipboard(), false, 'solo account send refused');
+    assertEqual(soloSender.state.message.id, 'no-other-device', 'no-other-device replaces e2e-missing when no other device exists');
   });
 
   await check('pairing-request and pairing-code match the DEVICE-EXCHANGE vector and stay out of logs (FMSWEB-0086, F012)', async () => {

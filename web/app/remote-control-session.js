@@ -1,13 +1,16 @@
 import { commandRequestEnvelope } from '../data/account-stream.js';
 import { toBase64Url } from '../data/e2e/bytes.js';
 import { boxContext, openBox, sealBox } from '../data/e2e/sealed-box.js';
+import { readValue, writeValue } from '../data/local-store.js';
 import { log } from '../data/log.js';
+import { isTargetReachable, sortTargets } from './external-control-panel.js';
 
-// Controller session for REMOTE-CONTROL 0.13 over DEVICE-EXCHANGE 1.18 (items GC-GF). Tracks
+// Controller session for REMOTE-CONTROL 0.24 over DEVICE-EXCHANGE 1.18 (items GC-GF). Tracks
 // account feature support (`command` + `sealed`, non-guest), targets advertising `command-v1`
-// with the transport that reaches them (REMOTE-CONTROL 0.13 rule 24), sealed command-request /
-// command-result correlation, cached `status` and `(deviceId, cliVersion)` `commands` manifests,
-// TTL/timeout clamping, and newest-first sent-command history.
+// with the transport that reaches them (REMOTE-CONTROL rule 24), sealed command-request /
+// command-result correlation, cached state lines and `(deviceId, cliVersion, lang)` `commands`
+// manifests, TTL/timeout clamping, active power countdowns and device ask slots, multi-device
+// ask fan-out cancellation (rule 30), and newest-first sent-command history.
 
 export const commandFeature = 'command';
 export const sealedFeature = 'sealed';
@@ -22,6 +25,10 @@ export const confirmAllowanceMs = 60000;
 export const minPowerWaitSeconds = 15;
 export const maxPowerWaitSeconds = 600;
 export const powerObservationMarginMs = 30000;
+export const defaultAskTimeoutSeconds = 300;
+export const minAskTimeoutSeconds = 10;
+export const maxAskTimeoutSeconds = 3600;
+export const askObservationMarginMs = 30000;
 export const drivePollBudgetSeconds = 900;
 export const maxHistoryEntries = 200;
 
@@ -36,6 +43,13 @@ const devicePowerVerbs = new Set([
   'device restart',
   'device shutdown',
 ]);
+const countdownPowerVerbs = new Set([
+  'device sleep',
+  'device hibernate',
+  'device restart',
+  'device shutdown',
+]);
+const lastDeviceStorageKey = 'external-control.last-device';
 const mappedReasonOutcomes = new Set([
   'not-permitted',
   'declined',
@@ -45,6 +59,8 @@ const mappedReasonOutcomes = new Set([
   'sealed-failed',
   'timeout',
   'power-cancelled',
+  'no-reply',
+  'ask-withdrawn',
 ]);
 
 function isPlainObject(value) {
@@ -69,15 +85,27 @@ export function effectivePowerWaitSeconds(args = {}) {
   return Math.min(maxPowerWaitSeconds, Math.max(minPowerWaitSeconds, Math.floor(raw)));
 }
 
+export function effectiveAskTimeoutSeconds(args = {}) {
+  const raw = args?.['timeout-seconds'] ?? args?.timeoutSeconds;
+  if (!Number.isFinite(raw)) return defaultAskTimeoutSeconds;
+  return Math.min(maxAskTimeoutSeconds, Math.max(minAskTimeoutSeconds, Math.floor(raw)));
+}
+
 export function commandTimeoutMs(verbEntry, options = {}) {
   const isPower = verbEntry?.risk === 'device-power' || devicePowerVerbs.has(verbEntry?.name);
+  const isAsk = verbEntry?.name === 'device ask';
   if (options?.transport === 'via-gd') {
     const ttl = clampTtl(options?.ttlSeconds ?? defaultTtlSeconds);
-    const powerSeconds = isPower ? effectivePowerWaitSeconds(options?.args) : 0;
-    return (ttl + drivePollBudgetSeconds + powerSeconds) * 1000;
+    const extraSeconds = isPower
+      ? effectivePowerWaitSeconds(options?.args)
+      : (isAsk ? effectiveAskTimeoutSeconds(options?.args) : 0);
+    return (ttl + drivePollBudgetSeconds + extraSeconds) * 1000;
   }
   if (isPower) {
     return effectivePowerWaitSeconds(options?.args) * 1000 + confirmAllowanceMs + powerObservationMarginMs;
+  }
+  if (isAsk) {
+    return effectiveAskTimeoutSeconds(options?.args) * 1000 + confirmAllowanceMs + askObservationMarginMs;
   }
   const base = Number.isFinite(verbEntry?.timeoutMs) && verbEntry.timeoutMs > 0
     ? Math.min(maxVerbTimeoutMs, Math.floor(verbEntry.timeoutMs))
@@ -129,10 +157,14 @@ export function createRemoteControlSession({
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => clearTimeout(id),
   maxHistory = maxHistoryEntries,
+  readLastDevice = () => readValue(lastDeviceStorageKey, null),
+  writeLastDevice = (id) => writeValue(lastDeviceStorageKey, id),
 }) {
   const inFlight = new Map();
   const deviceCache = new Map();
   const history = [];
+  const storedLast = readLastDevice();
+  let rememberedDeviceId = typeof storedLast === 'string' && storedLast ? storedLast : null;
   let selectedDeviceId = null;
 
   const state = {
@@ -155,12 +187,20 @@ export function createRemoteControlSession({
       entry = {
         statusData: null,
         statusOutcome: null,
+        exchangeStatusData: null,
+        deviceStatusData: null,
+        volumeData: null,
         cliVersion: '',
         commandsCliVersion: '',
+        commandsLang: '',
+        supportsLangArg: null,
         commands: null,
         commandsOutcome: null,
         loadingStatus: false,
+        loadingStateLine: false,
         loadingCommands: false,
+        activePowerRequests: new Set(),
+        activeAskRequests: new Map(),
       };
       deviceCache.set(deviceId, entry);
     }
@@ -169,17 +209,23 @@ export function createRemoteControlSession({
 
   function buildTargets() {
     const list = Array.isArray(directory?.state?.devices) ? directory.state.devices : [];
-    return list
+    const mapped = list
       .filter((dev) => !dev.self && dev.commandCapable === true)
       .map((dev) => {
         const cached = deviceCache.get(dev.deviceId);
+        let activeAskQuestionId = null;
+        if (cached?.activeAskRequests?.size) {
+          for (const qId of cached.activeAskRequests.values()) activeAskQuestionId = qId;
+        }
         return Object.freeze({
           deviceId: dev.deviceId,
           deviceName: dev.deviceName,
           program: dev.program,
           presence: dev.presence,
           lastSeen: dev.lastSeen,
+          commandCapable: dev.commandCapable === true,
           state: dev.state,
+          reachable: isTargetReachable(dev),
           // REMOTE-CONTROL 0.11 rule 24 (W9): the transport that reaches this device. The exchange
           // server is the only carrier this product holds; `via-gd` and its polling delay arrive with
           // the bounded foreground Drive role, gated on the DEVICE-EXCHANGE item HD experiment
@@ -188,13 +234,23 @@ export function createRemoteControlSession({
           gdDelayMinutes: null,
           statusData: cached?.statusData ?? null,
           statusOutcome: cached?.statusOutcome ?? null,
+          exchangeStatusData: cached?.exchangeStatusData ?? null,
+          deviceStatusData: cached?.deviceStatusData ?? null,
+          volumeData: cached?.volumeData ?? null,
           cliVersion: cached?.cliVersion ?? '',
+          commandsLang: cached?.commandsLang ?? '',
+          supportsLangArg: cached?.supportsLangArg ?? null,
           commands: cached?.commands ?? null,
           commandsOutcome: cached?.commandsOutcome ?? null,
           loadingStatus: Boolean(cached?.loadingStatus),
+          loadingStateLine: Boolean(cached?.loadingStateLine),
           loadingCommands: Boolean(cached?.loadingCommands),
+          powerCountdownActive: Boolean(cached?.activePowerRequests?.size),
+          askPendingActive: Boolean(activeAskQuestionId),
+          activeAskQuestionId,
         });
       });
+    return sortTargets(mapped);
   }
 
   function publish() {
@@ -216,6 +272,9 @@ export function createRemoteControlSession({
     if (!pending) return;
     inFlight.delete(requestId);
     if (pending.timer !== null) clearTimer(pending.timer);
+    const cached = deviceCache.get(pending.deviceId);
+    cached?.activePowerRequests?.delete(requestId);
+    cached?.activeAskRequests?.delete(requestId);
     updateHistory(requestId, {
       waiting: false,
       finishedAt: now(),
@@ -285,11 +344,20 @@ export function createRemoteControlSession({
     if (!validRequestId(requestId) || inFlight.has(requestId)) {
       requestId = newRequestId();
     }
+    const isAsk = verb === 'device ask';
+    const wireArgs = isAsk ? { ...args } : args;
+    let askQuestionId = null;
+    if (isAsk) {
+      const providedQid = wireArgs['question-id'];
+      askQuestionId = validRequestId(providedQid) ? providedQid : makeRequestId();
+      if (!validRequestId(askQuestionId)) askQuestionId = newRequestId();
+      wireArgs['question-id'] = askQuestionId;
+    }
     const ttl = clampTtl(ttlSeconds);
     const payload = {
       v: payloadVersion,
       verb,
-      args,
+      args: wireArgs,
       issuedAt: isoSeconds(now()),
       ttlSeconds: ttl,
     };
@@ -324,7 +392,7 @@ export function createRemoteControlSession({
     return new Promise((resolve) => {
       const waitMs = Number.isFinite(timeoutMs) && timeoutMs > 0
         ? Math.floor(timeoutMs)
-        : commandTimeoutMs({ name: verb, timeoutMs: defaultVerbTimeoutMs, risk }, { args, ttlSeconds: ttl });
+        : commandTimeoutMs({ name: verb, timeoutMs: defaultVerbTimeoutMs, risk }, { args: wireArgs, ttlSeconds: ttl });
       const entry = {
         requestId,
         deviceId,
@@ -332,6 +400,12 @@ export function createRemoteControlSession({
         resolve,
       };
       inFlight.set(requestId, entry);
+      if (countdownPowerVerbs.has(verb)) {
+        cacheFor(deviceId).activePowerRequests.add(requestId);
+      }
+      if (isAsk && askQuestionId) {
+        cacheFor(deviceId).activeAskRequests.set(requestId, askQuestionId);
+      }
       const posted = account.post(commandRequestEnvelope({ toDeviceId: deviceId, requestId, box }));
       if (!posted) {
         settle(requestId, immediateFailure({ requestId, source: 'controller', status: 'failed', exit: 2, reason: 'unavailable' }));
@@ -441,10 +515,74 @@ export function createRemoteControlSession({
 
     selectDevice(deviceId) {
       selectedDeviceId = deviceId || null;
+      if (selectedDeviceId) {
+        rememberedDeviceId = selectedDeviceId;
+        writeLastDevice(selectedDeviceId);
+      }
       publish();
     },
 
+    pickDefaultDevice() {
+      const targets = buildTargets();
+      const current = targets.find((t) => t.deviceId === selectedDeviceId && t.reachable);
+      if (current) return current.deviceId;
+      const remembered = rememberedDeviceId
+        ? targets.find((t) => t.deviceId === rememberedDeviceId && t.reachable)
+        : null;
+      const picked = remembered ?? targets.find((t) => t.reachable) ?? null;
+      const nextId = picked?.deviceId ?? null;
+      if (nextId !== selectedDeviceId) {
+        selectedDeviceId = nextId;
+        publish();
+      }
+      return nextId;
+    },
+
     sendCommand,
+
+    // REMOTE-CONTROL 0.24 rule 30 (R21d): fan out one shared question-id across several targets,
+    // accept the first answered result, withdraw every other still-pending target immediately, or
+    // settle at once if every target finishes without an answer.
+    askDevices(deviceIds, askArgs = {}, options = {}) {
+      const uniqueTargets = [...new Set((Array.isArray(deviceIds) ? deviceIds : []).filter((id) => typeof id === 'string' && id))];
+      const rawQuestionId = isPlainObject(askArgs) ? askArgs['question-id'] : '';
+      let questionId = validRequestId(rawQuestionId) ? rawQuestionId : makeRequestId();
+      if (!validRequestId(questionId)) questionId = newRequestId();
+      if (uniqueTargets.length === 0) {
+        return Promise.resolve(Object.freeze({ ok: false, questionId, winner: null, results: Object.freeze([]) }));
+      }
+      const sharedArgs = isPlainObject(askArgs) ? { ...askArgs, 'question-id': questionId } : { 'question-id': questionId };
+      return new Promise((resolve) => {
+        const pending = new Set(uniqueTargets);
+        const results = [];
+        let winner = null;
+        for (const targetId of uniqueTargets) {
+          sendCommand(targetId, 'device ask', sharedArgs, options).then((res) => {
+            pending.delete(targetId);
+            const entry = Object.freeze({ deviceId: targetId, ...res });
+            results.push(entry);
+            if (!winner && res.ok && res.status === 'done' && res.data?.outcome === 'answered') {
+              winner = entry;
+              for (const otherId of pending) {
+                sendCommand(
+                  otherId,
+                  'device ask-cancel',
+                  { 'question-id': questionId },
+                  { ttlSeconds: options.ttlSeconds, recordHistory: options.recordCancelHistory ?? false },
+                ).catch((error) => {
+                  log.warn(`remote ask-cancel fan-out failed: ${error?.message ?? 'unknown'}`);
+                });
+              }
+              resolve(Object.freeze({ ok: true, questionId, winner, results: Object.freeze(results.slice()) }));
+              return;
+            }
+            if (!winner && pending.size === 0) {
+              resolve(Object.freeze({ ok: false, questionId, winner: null, results: Object.freeze(results.slice()) }));
+            }
+          });
+        }
+      });
+    },
 
     async queryStatus(deviceId) {
       const cache = cacheFor(deviceId);
@@ -463,20 +601,92 @@ export function createRemoteControlSession({
       return outcome;
     },
 
-    async loadCommands(deviceId, { force = false } = {}) {
+    async queryStateLine(deviceId) {
       const cache = cacheFor(deviceId);
-      if (!force && cache.commands && (!cache.cliVersion || cache.commandsCliVersion === cache.cliVersion)) {
+      cache.loadingStateLine = true;
+      publish();
+      const [statusOutcome, exchangeOutcome, deviceOutcome] = await Promise.all([
+        sendCommand(deviceId, 'status', {}, { recordHistory: false }),
+        sendCommand(deviceId, 'exchange status', {}, { recordHistory: false }),
+        sendCommand(deviceId, 'device status', {}, { recordHistory: false }),
+      ]);
+      cache.loadingStateLine = false;
+      cache.statusOutcome = statusOutcome;
+      if (statusOutcome.ok && statusOutcome.data) {
+        cache.statusData = statusOutcome.data;
+        if (typeof statusOutcome.data.cliVersion === 'string' && statusOutcome.data.cliVersion) {
+          cache.cliVersion = statusOutcome.data.cliVersion;
+        }
+      }
+      if (exchangeOutcome.ok && exchangeOutcome.data) {
+        cache.exchangeStatusData = exchangeOutcome.data;
+      }
+      if (deviceOutcome.ok && deviceOutcome.data) {
+        cache.deviceStatusData = deviceOutcome.data;
+      }
+      publish();
+      return Object.freeze({ statusOutcome, exchangeOutcome, deviceOutcome });
+    },
+
+    async queryVolume(deviceId) {
+      const cache = cacheFor(deviceId);
+      const outcome = await sendCommand(deviceId, 'device volume-get', {}, { recordHistory: false });
+      if (outcome.ok && outcome.data) {
+        cache.volumeData = outcome.data;
+        publish();
+      }
+      return outcome;
+    },
+
+    async loadCommands(deviceId, { force = false, lang = '' } = {}) {
+      const cache = cacheFor(deviceId);
+      const reqLang = typeof lang === 'string' ? lang.trim() : '';
+      const versionMatches = !cache.cliVersion || cache.commandsCliVersion === cache.cliVersion;
+      const langMatches = !reqLang
+        || cache.commandsLang === reqLang
+        || (cache.supportsLangArg === false && cache.commandsLang === '');
+      if (!force && cache.commands && versionMatches && langMatches) {
         return Object.freeze({
           ok: true,
           cached: true,
           cliVersion: cache.commandsCliVersion,
+          lang: cache.commandsLang,
           commands: cache.commands,
           outcome: cache.commandsOutcome,
         });
       }
       cache.loadingCommands = true;
       publish();
-      const outcome = await sendCommand(deviceId, 'commands', {}, { recordHistory: false });
+      let outcome;
+      let usedLang = '';
+      if (cache.supportsLangArg === true && reqLang) {
+        outcome = await sendCommand(deviceId, 'commands', { lang: reqLang }, { recordHistory: false });
+        if (outcome.ok) {
+          usedLang = reqLang;
+        } else if (outcome.reason === 'bad-argument') {
+          cache.supportsLangArg = false;
+          outcome = await sendCommand(deviceId, 'commands', {}, { recordHistory: false });
+        }
+      } else {
+        outcome = await sendCommand(deviceId, 'commands', {}, { recordHistory: false });
+        if (outcome.ok && outcome.data) {
+          const initialCommands = normalizeCommands(outcome.data.commands);
+          const commandsVerb = initialCommands.find((item) => item.name === 'commands');
+          const hasLang = Boolean(
+            commandsVerb
+            && Array.isArray(commandsVerb.args)
+            && commandsVerb.args.some((arg) => arg?.name === 'lang'),
+          );
+          cache.supportsLangArg = hasLang;
+          if (hasLang && reqLang) {
+            const langOutcome = await sendCommand(deviceId, 'commands', { lang: reqLang }, { recordHistory: false });
+            if (langOutcome.ok && langOutcome.data) {
+              outcome = langOutcome;
+              usedLang = reqLang;
+            }
+          }
+        }
+      }
       cache.loadingCommands = false;
       cache.commandsOutcome = outcome;
       if (outcome.ok && outcome.data) {
@@ -484,15 +694,17 @@ export function createRemoteControlSession({
         const commands = Object.freeze(normalizeCommands(outcome.data.commands));
         cache.cliVersion = version || cache.cliVersion;
         cache.commandsCliVersion = version;
+        cache.commandsLang = usedLang;
         cache.commands = commands;
         publish();
-        return Object.freeze({ ok: true, cached: false, cliVersion: version, commands, outcome });
+        return Object.freeze({ ok: true, cached: false, cliVersion: version, lang: usedLang, commands, outcome });
       }
       publish();
       return Object.freeze({
         ok: false,
         cached: false,
         cliVersion: cache.cliVersion,
+        lang: cache.commandsLang,
         commands: cache.commands ?? Object.freeze([]),
         outcome,
       });
@@ -501,7 +713,7 @@ export function createRemoteControlSession({
     cachedCommands(deviceId) {
       const cache = deviceCache.get(deviceId);
       if (!cache?.commands) return null;
-      return Object.freeze({ cliVersion: cache.commandsCliVersion, commands: cache.commands });
+      return Object.freeze({ cliVersion: cache.commandsCliVersion, lang: cache.commandsLang, commands: cache.commands });
     },
   });
 }

@@ -13,18 +13,39 @@ import {
   savePosition,
   saveRecentFolder,
 } from '../data/local-history.js';
+import { folderCurationKey, createCurationStore } from '../data/local-curation-store.js';
 import { deleteFile, ensureWritable } from '../data/local-move.js';
 import { readValue, writeValue } from '../data/local-store.js';
 import { log } from '../data/log.js';
 import { readFileMetadata } from '../data/media-metadata.js';
-import { arrange, kindGroups, parseJump, prepareEntries, randomIndex, sortKeys, step } from './browse.js';
+import { createPhotoCompareSession } from './photo-compare.js';
+import {
+  arrange,
+  kindGroups,
+  moveNameByDelta,
+  parseJump,
+  prepareEntries,
+  randomIndex,
+  reorderNameRelative,
+  shuffleNames,
+  sortKeys,
+  step,
+} from './browse.js';
 import { loadLocalSettings, saveLocalSettings } from './local-settings.js';
+import {
+  collectCameraOptions,
+  defaultMetaFilters,
+  entrySignature,
+  normalizeMetaFilters,
+  scanFolderMetadata,
+} from './metadata-filter.js';
 
 // State and use cases of the local surface: the open source and its folder stack, the listing
 // choices, the open file and its view transform (MEDIA-VIEWER section 1 rules 1-3), plus batch
-// selection, file metadata, recent folders/playback resume, folder watch, archives and row swipe.
+// selection, file metadata, recent folders/playback resume, folder watch, archives, row swipe,
+// favourites, shuffle/manual ordering and metadata filtering (FMSWEB-0150).
 // `onChange(part)` tells the view which part to redraw: 'all', 'viewer', 'transform', 'selection',
-// 'info', 'recent', 'watch', or 'resume'.
+// 'info', 'recent', 'watch', 'resume', 'favourites', 'metaPanel', or 'metaScan'.
 
 export const zoomStep = 1.25;
 const zoomMin = 1 / 20;
@@ -47,8 +68,22 @@ function freshTransform() {
   return { zoom: null, rotation: 0, panX: 0, panY: 0 };
 }
 
-export function createLocalBrowser({ locale, onChange, watchHost = globalThis, watchDocument = globalThis.document, sourcePin = null }) {
+function freshMetaScan() {
+  return { active: false, done: 0, total: 0, cancelled: false, completed: false };
+}
+
+export function createLocalBrowser({
+  locale,
+  onChange,
+  watchHost = globalThis,
+  watchDocument = globalThis.document,
+  sourcePin = null,
+  curationStore = null,
+  random = Math.random,
+  readMetadata = null,
+}) {
   const view = loadView();
+  const curation = curationStore ?? createCurationStore();
   const state = {
     source: null,
     path: [],
@@ -61,6 +96,14 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
     descending: view.descending,
     kinds: view.kinds,
     filter: '',
+    favouritesOnly: false,
+    favourites: new Set(),
+    manualOrder: [],
+    shuffleOrder: [],
+    metaPanelOpen: false,
+    metaFilters: defaultMetaFilters(),
+    metaScan: freshMetaScan(),
+    cameraOptions: [],
     loading: false,
     failure: null,
     transform: freshTransform(),
@@ -90,9 +133,11 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
     decryptedContainer: null,
   };
   const urls = new Map();
+  const metaCache = new Map();
   let generation = 0;
   let watcher = null;
   let refreshing = false;
+  let scanAbort = null;
 
   const changed = (part = 'all') => onChange(part);
 
@@ -152,13 +197,104 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
   function rearrange() {
     const current = state.files[state.index] ?? null;
     const { folders, files } = arrange(state.entries, {
-      sortKey: state.sortKey, descending: state.descending, filter: state.filter, kinds: state.kinds, locale: locale(),
+      sortKey: state.sortKey,
+      descending: state.descending,
+      filter: state.filter,
+      kinds: state.kinds,
+      locale: locale(),
+      favourites: state.favourites,
+      favouritesOnly: state.favouritesOnly,
+      metaFilters: state.metaFilters,
+      metaCache,
+      shuffleOrder: state.shuffleOrder,
+      manualOrder: state.manualOrder,
     });
     state.folders = folders;
     state.files = files;
     state.index = current ? files.indexOf(current) : -1;
     if (current && state.index < 0) resetView();
     pruneSelection();
+    api.compare?.syncWithBrowserFiles();
+  }
+
+  function currentFolderKey() {
+    return state.source ? folderCurationKey(state.source.label, state.path) : '';
+  }
+
+  function cancelMetaScan({ markCancelled = false } = {}) {
+    if (scanAbort) {
+      scanAbort.abort();
+      scanAbort = null;
+    }
+    if (markCancelled && state.metaScan.active) {
+      state.metaScan = { ...state.metaScan, active: false, cancelled: true };
+    }
+  }
+
+  function syncCurationFromStore() {
+    const key = currentFolderKey();
+    if (!key) {
+      state.favourites = new Set();
+      state.manualOrder = [];
+      return;
+    }
+    const saved = curation.getFolder(key);
+    state.favourites = saved.favourites;
+    state.manualOrder = saved.manualOrder;
+  }
+
+  function allFileNames() {
+    return state.entries.filter((entry) => !entry.isFolder).map((entry) => entry.name);
+  }
+
+  function effectiveManualPool() {
+    const all = allFileNames();
+    const present = new Set(all);
+    const seed = state.manualOrder.filter((name) => present.has(name));
+    const seen = new Set(seed);
+    for (const file of state.files) {
+      if (!seen.has(file.name)) {
+        seen.add(file.name);
+        seed.push(file.name);
+      }
+    }
+    for (const name of all) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        seed.push(name);
+      }
+    }
+    return seed;
+  }
+
+  function startMetaScan() {
+    if (!state.source || !state.metaPanelOpen || state.metaScan.active) return;
+    cancelMetaScan();
+    const controller = new AbortController();
+    scanAbort = controller;
+    const scanGen = generation;
+    const needsFilterRefresh = () => state.metaFilters.orientation !== 'any' || state.metaFilters.camera !== 'any';
+    scanFolderMetadata({
+      entries: state.entries,
+      cache: metaCache,
+      signal: controller.signal,
+      readMetadata: readMetadata ?? readFileMetadata,
+      onProgress: (status) => {
+        if (scanGen !== generation || scanAbort !== controller) return;
+        state.metaScan = status;
+        state.cameraOptions = collectCameraOptions(state.entries, metaCache);
+        if (needsFilterRefresh()) {
+          const prevCount = state.files.length;
+          rearrange();
+          if (state.files.length !== prevCount || status.completed) changed('all');
+          else changed('metaScan');
+        } else {
+          changed('metaScan');
+        }
+      },
+    }).finally(() => {
+      if (scanAbort === controller) scanAbort = null;
+    });
   }
 
   function resetView() {
@@ -209,6 +345,10 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
 
   async function load() {
     const ticket = ++generation;
+    cancelMetaScan();
+    metaCache.clear();
+    state.metaScan = freshMetaScan();
+    state.cameraOptions = [];
     state.loading = true;
     state.failure = null;
     state.selected.clear();
@@ -223,11 +363,15 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
       state.entries = prepareEntries(entries);
       state.index = -1;
       resetView();
+      syncCurationFromStore();
+      const fileNames = allFileNames();
+      state.shuffleOrder = state.sortKey === 'shuffle' ? shuffleNames(fileNames, random) : [];
       rearrange();
       syncWatcher();
       rememberFolder(null);
       state.loading = false;
       changed();
+      if (state.metaPanelOpen) startMetaScan();
       await applyPendingResume();
     } catch (error) {
       if (ticket !== generation) return;
@@ -367,6 +511,11 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
       state.source = source;
       state.path = [];
       state.filter = '';
+      state.favouritesOnly = false;
+      state.metaPanelOpen = false;
+      state.metaFilters = defaultMetaFilters();
+      state.metaScan = freshMetaScan();
+      state.cameraOptions = [];
       state.fullscreen = 'none';
       load();
     },
@@ -402,6 +551,7 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
       state.files = [];
       state.index = -1;
       resetView();
+      api.compare?.close();
       changed();
     },
     async openArchiveFile(file) {
@@ -442,6 +592,7 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
         state.files = [];
         state.index = -1;
         resetView();
+        api.compare?.close();
         changed();
       }
     },
@@ -491,10 +642,133 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
       api.setMode(state.mode === 'grid' ? 'list' : 'grid');
     },
     setSort(sortKey) {
-      state.sortKey = sortKey;
+      const nextSort = sortKeys.includes(sortKey) ? sortKey : 'name';
+      state.sortKey = nextSort;
+      if (nextSort === 'shuffle' && state.shuffleOrder.length === 0) {
+        state.shuffleOrder = shuffleNames(allFileNames(), random);
+      } else if (nextSort === 'manual' && state.manualOrder.length === 0) {
+        const seeded = effectiveManualPool();
+        state.manualOrder = seeded;
+        const key = currentFolderKey();
+        if (key && seeded.length > 0) curation.setManualOrder(key, seeded);
+      }
       saveView();
       rearrange();
       changed();
+    },
+    reshuffle() {
+      const fileNames = allFileNames();
+      state.sortKey = 'shuffle';
+      state.shuffleOrder = shuffleNames(fileNames, random, state.shuffleOrder);
+      saveView();
+      rearrange();
+      changed();
+    },
+    moveFileOrder(name, delta) {
+      if (!name || !state.source) return false;
+      const pool = effectiveManualPool();
+      const visible = state.files.map((item) => item.name);
+      const nextOrder = moveNameByDelta(pool, visible, name, delta);
+      state.sortKey = 'manual';
+      state.manualOrder = nextOrder;
+      const key = currentFolderKey();
+      if (key) curation.setManualOrder(key, nextOrder);
+      saveView();
+      rearrange();
+      changed();
+      return true;
+    },
+    reorderFileTo(sourceName, targetName, position = 'before') {
+      if (!sourceName || !targetName || sourceName === targetName || !state.source) return false;
+      const pool = effectiveManualPool();
+      const nextOrder = reorderNameRelative(pool, sourceName, targetName, position);
+      state.sortKey = 'manual';
+      state.manualOrder = nextOrder;
+      const key = currentFolderKey();
+      if (key) curation.setManualOrder(key, nextOrder);
+      saveView();
+      rearrange();
+      changed();
+      return true;
+    },
+    isFavourite(entry) {
+      return Boolean(entry && !entry.isFolder && state.favourites.has(entry.name));
+    },
+    favouriteCount() {
+      return state.entries.filter((entry) => !entry.isFolder && state.favourites.has(entry.name)).length;
+    },
+    toggleFavourite(entry = api.current()) {
+      if (!entry || entry.isFolder || !state.source) return false;
+      const key = currentFolderKey();
+      if (!key) return false;
+      const starred = curation.toggleFavourite(key, entry.name);
+      if (starred) state.favourites.add(entry.name);
+      else state.favourites.delete(entry.name);
+      if (state.favouritesOnly) {
+        rearrange();
+        changed('all');
+      } else {
+        changed('favourites');
+      }
+      return starred;
+    },
+    setFavouritesOnly(on) {
+      state.favouritesOnly = Boolean(on);
+      rearrange();
+      changed();
+    },
+    setMetaPanelOpen(open) {
+      const next = Boolean(open);
+      if (state.metaPanelOpen === next) return;
+      state.metaPanelOpen = next;
+      if (next) {
+        changed('metaPanel');
+        if (!state.metaScan.completed && !state.metaScan.cancelled && !state.metaScan.active) {
+          startMetaScan();
+        }
+      } else {
+        cancelMetaScan({ markCancelled: true });
+        changed('metaPanel');
+      }
+    },
+    setMetaFilters(patch) {
+      state.metaFilters = normalizeMetaFilters({ ...state.metaFilters, ...(patch || {}) });
+      rearrange();
+      changed();
+    },
+    cancelMetadataScan() {
+      cancelMetaScan({ markCancelled: true });
+      changed('metaScan');
+    },
+    resumeMetadataScan() {
+      if (!state.source) return;
+      if (!state.metaPanelOpen) state.metaPanelOpen = true;
+      state.metaScan = { ...state.metaScan, cancelled: false, completed: false };
+      startMetaScan();
+    },
+    clearAllFilters() {
+      state.filter = '';
+      state.favouritesOnly = false;
+      state.metaFilters = defaultMetaFilters();
+      const hasOther = state.entries.some((entry) => !entry.isFolder && !['IMAGE', 'VIDEO', 'AUDIO'].includes(entry.category));
+      const baseKinds = ['image', 'video', 'audio'];
+      if (hasOther && !state.kinds.includes('other')) baseKinds.push('other');
+      const currentWanted = new Set(state.kinds);
+      const anyHiddenByKind = state.entries.some((entry) => {
+        if (entry.isFolder) return false;
+        const g = entry.category === 'IMAGE' ? 'image' : entry.category === 'VIDEO' ? 'video' : entry.category === 'AUDIO' ? 'audio' : 'other';
+        return !currentWanted.has(g);
+      });
+      if (anyHiddenByKind) {
+        state.kinds = kindGroups.filter((k) => baseKinds.includes(k) || currentWanted.has(k));
+        saveView();
+      }
+      rearrange();
+      changed();
+    },
+    getEntryMetadata(entry) {
+      if (!entry || entry.isFolder) return null;
+      return metaCache.get(entrySignature(entry)) ?? null;
     },
     setDescending(descending) {
       state.descending = descending === true;
@@ -545,6 +819,11 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
       const at = state.files.indexOf(entry);
       state.entries = state.entries.filter((item) => item !== entry);
       state.selected.delete(entry.name);
+      state.favourites.delete(entry.name);
+      state.manualOrder = state.manualOrder.filter((name) => name !== entry.name);
+      state.shuffleOrder = state.shuffleOrder.filter((name) => name !== entry.name);
+      const key = currentFolderKey();
+      if (key) curation.removeFile(key, entry.name);
       if (urls.has(entry)) {
         URL.revokeObjectURL(urls.get(entry));
         urls.delete(entry);
@@ -686,12 +965,26 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
     },
     applyRename(entry, newName, updatedFile = entry.file) {
       const oldName = entry.name;
+      const oldSig = entrySignature(entry);
       entry.name = newName;
       if (updatedFile) entry.file = updatedFile;
+      if (metaCache.has(oldSig)) {
+        const cached = metaCache.get(oldSig);
+        metaCache.delete(oldSig);
+        metaCache.set(entrySignature(entry), cached);
+      }
       if (state.selected.has(oldName)) {
         state.selected.delete(oldName);
         state.selected.add(newName);
       }
+      if (state.favourites.has(oldName)) {
+        state.favourites.delete(oldName);
+        state.favourites.add(newName);
+      }
+      state.manualOrder = state.manualOrder.map((n) => (n === oldName ? newName : n));
+      state.shuffleOrder = state.shuffleOrder.map((n) => (n === oldName ? newName : n));
+      const key = currentFolderKey();
+      if (key) curation.renameFile(key, oldName, newName);
       rearrange();
       changed('all');
     },
@@ -763,12 +1056,20 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
           if (prev && prev.size === item.size && prev.lastModified === item.lastModified) {
             return { ...prev, order: item.order };
           }
+          if (prev) metaCache.delete(entrySignature(prev));
           if (prev && urls.has(prev)) {
             URL.revokeObjectURL(urls.get(prev));
             urls.delete(prev);
           }
           return item;
         });
+        if (state.sortKey === 'shuffle') {
+          const existing = new Set(state.shuffleOrder);
+          for (const name of allFileNames()) {
+            if (!existing.has(name)) state.shuffleOrder.push(name);
+          }
+        }
+        state.cameraOptions = collectCameraOptions(state.entries, metaCache);
         rearrange();
         if (openName) {
           const found = state.files.findIndex((item) => item.name === openName);
@@ -780,6 +1081,7 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
           }
         }
         changed('all');
+        if (state.metaPanelOpen) startMetaScan();
       } catch (error) {
         log.warn(`folder refresh failed (${error && error.name})`);
       } finally {
@@ -899,9 +1201,11 @@ export function createLocalBrowser({ locale, onChange, watchHost = globalThis, w
       }
     },
     dispose() {
+      cancelMetaScan();
       stopWatcher();
       releaseUrls();
     },
   };
+  api.compare = createPhotoCompareSession({ browser: api, onChange: changed });
   return api;
 }

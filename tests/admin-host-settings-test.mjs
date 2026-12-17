@@ -444,6 +444,12 @@ await check('admin-view renders exact section order, live status, policy form, d
   const sealedText = view.root.querySelector('#admin-statement').textContent;
   assert(sealedText.includes(honestText('en').honest), 'sealed item DE honest text rendered verbatim');
   assert(!sealedText.includes('plain RTSP or HTTP'), 'unsealed text replaced when sealed');
+
+  const jargonPattern = /\b(hosts?|hostnames?|ports?|certificates?|fingerprints?)\b|\bTLS\b/i;
+  const hostText = view.root.querySelector('#admin-host').textContent;
+  const statementOutsideUnit = sealedText.replace(honestText('en').honest, '');
+  assert(!jargonPattern.test(hostText), `host settings text free of hard-tier jargon: ${hostText}`);
+  assert(!jargonPattern.test(statementOutsideUnit), `sealed operator statement free of hard-tier jargon: ${statementOutsideUnit}`);
 });
 
 const verdict = failed === 0 ? `ADMIN-HOST-SETTINGS: PASS (${passed} checks)` : `ADMIN-HOST-SETTINGS: FAIL (${failed} failed, ${passed} passed)`;

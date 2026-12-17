@@ -36,6 +36,24 @@ export const BACKUP_MINOR = 0;
 export const MAX_BACKUP_BYTES = 1024 * 1024;
 export const MAX_BACKUP_DEPTH = 8;
 
+export const BACKUP_REFUSAL_CODES = Object.freeze([
+  'oversized-input',
+  'empty-input',
+  'invalid-utf8',
+  'duplicate-key',
+  'malformed-json',
+  'invalid-root',
+  'max-depth-exceeded',
+  'unsupported-format',
+  'invalid-producer',
+  'unsupported-producer',
+  'invalid-version',
+  'unsupported-major-version',
+  'missing-settings',
+  'invalid-extensions',
+  'invalid-type',
+]);
+
 const recoveryStoreKey = 'settings-recovery';
 
 export const EXCLUDED_CATEGORIES = CANONICAL_EXCLUDED_CATEGORIES;

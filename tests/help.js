@@ -4,12 +4,13 @@
 
 import { surfaces } from '../web/app/surfaces.js';
 import { getStrings, localeCodes } from '../web/app/strings.js';
+import { SHIPPED_LOCALES } from '../web/app/locale-runtime.js';
 import { getOcrStrings } from '../web/app/ocr-strings.js';
 import { helpEntries, resolveHelp } from '../web/app/help.js';
 import { missingHelpTexts } from '../web/app/help-text.js';
 import { collectItems, entryForNode } from '../web/ui/help-layer.js';
 
-const declaredChecks = 13;
+const declaredChecks = 15;
 const forms = new Set(['layer', 'page', 'both', 'inherit', 'none']);
 const results = document.getElementById('results');
 const lines = [];
@@ -109,6 +110,26 @@ async function run() {
     assertEqual(new Set(ids).size, ids.length, 'unique entry ids');
     const missing = missingHelpTexts(ids, localeCodes);
     assert(missing.length === 0, `missing: ${missing.join(', ')}`);
+  });
+
+  await check('all 10 on-demand JSON locale packs provide non-empty help text for every entry with no orphan keys', async () => {
+    const ids = helpEntries.map((entry) => entry.id);
+    const idSet = new Set(ids);
+    const packCodes = SHIPPED_LOCALES.filter((code) => !localeCodes.includes(code));
+    assertEqual(packCodes.length, 10, '10 on-demand packs');
+    for (const code of packCodes) {
+      const response = await fetch(`../web/app/locales/${code}.json`);
+      assert(response.ok, `${code}.json fetch ok`);
+      const pack = await response.json();
+      assert(pack && typeof pack.help === 'object' && !Array.isArray(pack.help), `${code}.help object`);
+      for (const id of ids) {
+        const text = pack.help[id];
+        assert(typeof text === 'string' && text.trim() !== '', `${code}.help.${id} non-empty`);
+      }
+      for (const key of Object.keys(pack.help)) {
+        assert(idSet.has(key), `${code}.help.${key} not orphaned`);
+      }
+    }
   });
 
   await check('the resolver follows inherit, honours none and ask off, and the button opens the top', () => {
@@ -256,6 +277,46 @@ async function run() {
     assertEqual(startLayer.querySelector('.help-note-name .glyph')?.dataset.glyph, 'content.folder', 'leading entry glyph kept');
     press(win, doc.activeElement, 'Escape');
     await waitFor(() => !doc.querySelector('.help-layer'), 'the start layer to close');
+  });
+
+  await check('help button and contextual help layer render in on-demand LTR (de) and RTL (ar) locales', async () => {
+    await navigate(win, '#/settings/general');
+
+    doc.getElementById('language-de').click();
+    await waitFor(
+      () => doc.documentElement.lang === 'de'
+        && doc.querySelector('[data-command="app.help"]')?.getAttribute('aria-label') === 'Hilfe (F1)',
+      'de help button',
+    );
+    doc.querySelector('[data-command="app.help"]').click();
+    let layer = await waitFor(() => doc.querySelector('.help-layer'), 'de help layer');
+    const deHint = layer.querySelector('.help-note-hint')?.textContent?.trim() ?? '';
+    assert(deHint.length > 0 && deHint !== en.helpLayerHint, 'de help hint localized');
+    for (const pin of layer.querySelectorAll('.help-pin')) {
+      assert(doc.getElementById(pin.getAttribute('aria-describedby'))?.textContent.trim(), 'de pin described');
+    }
+    press(win, doc.activeElement, 'Escape');
+    await waitFor(() => !doc.querySelector('.help-layer'), 'de help layer close');
+
+    doc.getElementById('language-ar').click();
+    await waitFor(
+      () => doc.documentElement.lang === 'ar'
+        && doc.documentElement.dir === 'rtl'
+        && doc.querySelector('[data-command="app.help"]')?.getAttribute('aria-label') === 'المساعدة (F1)',
+      'ar help button',
+    );
+    doc.querySelector('[data-command="app.help"]').click();
+    layer = await waitFor(() => doc.querySelector('.help-layer'), 'ar help layer');
+    const arHint = layer.querySelector('.help-note-hint')?.textContent?.trim() ?? '';
+    assert(/[\u0600-\u06FF]/.test(arHint), 'ar help hint in Arabic script');
+    for (const pin of layer.querySelectorAll('.help-pin')) {
+      assert(doc.getElementById(pin.getAttribute('aria-describedby'))?.textContent.trim(), 'ar pin described');
+    }
+    press(win, doc.activeElement, 'Escape');
+    await waitFor(() => !doc.querySelector('.help-layer'), 'ar help layer close');
+
+    doc.getElementById('language-en').click();
+    await waitFor(() => doc.documentElement.lang === 'en' && doc.documentElement.dir === 'ltr', 'restore en');
   });
 
   localStorage.removeItem('fms-web.preferences');

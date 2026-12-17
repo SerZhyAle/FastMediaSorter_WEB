@@ -9,8 +9,7 @@ coverage/
 # IDE
 .idea/
 *.iml
-.vscode/*
-!.vscode/settings.json
+.vscode/
 
 # Secrets, keys and certificates - never in the repository
 .secrets/
@@ -46,6 +45,7 @@ desktop.ini
 
 # Local specification workspace and archive.
 /PLAN/
+/PLAN/DONE/
 /PLAN/archive/
 /tasks/
 /docs/specifications/
@@ -54,7 +54,7 @@ DEV/
 /RELEASE_QUEUE*.md
 /RELEASE_READY.md
 
-# Public-vs-local repository contents boundary (REPO-LAYOUT 0.12 rule 8, RELEASE-LEDGER 0.3 rule 1).
+# Public-vs-local repository contents boundary (REPO-LAYOUT 0.13 rule 8, RELEASE-LEDGER 0.5 rule 1).
 # Local agent instructions, config, memory and portfolio/harness glue remain intact on disk only.
 /CLAUDE.md
 /AGENTS.md
@@ -85,6 +85,7 @@ DEV/
 /rm.cmd
 /rs.cmd
 /rw.cmd
+/scripts/harness.ps1
 /tools/harness.ps1
 
 # Python bytecode cache
@@ -102,5 +103,5 @@ __pycache__/
 /docs/README.md
 /docs/RESEARCH_contract-sync-20261019.md
 /docs/origin/
-# Build output of the SFTP test helper (go build in tools/sftp-wasm/fakeworker)
-tools/sftp-wasm/fakeworker/*.exe
+# Build output of the SFTP test helper (go build in scripts/sftp-wasm/fakeworker)
+scripts/sftp-wasm/fakeworker/*.exe

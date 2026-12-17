@@ -1,6 +1,8 @@
 // EN/RU/UK dictionaries for Send to.. (F121) and incoming shares (F122, SYSTEM-SHARING 0.2).
 // Verified by tools/locale-parity.py. House style: `..` and plain `-`, Russian `ё`.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     sendToAction: 'Send to..',
@@ -251,7 +253,7 @@ const dictionaries = Object.freeze({
 });
 
 export function getSharingStrings(language) {
-  return dictionaries[language === 'ru' || language === 'uk' ? language : 'en'];
+  return getLoadedDomainStrings('sharing', language, dictionaries);
 }
 
 export function missingSharingKeys(languages = ['en', 'ru', 'uk']) {

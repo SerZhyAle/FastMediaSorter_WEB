@@ -7,6 +7,9 @@ import { log } from './log.js';
 const namespace = 'fms-web.';
 
 function storage() {
+  if (typeof process !== 'undefined' && process.versions?.node && typeof window === 'undefined') {
+    return null;
+  }
   try {
     return globalThis.localStorage ?? null;
   } catch (error) {

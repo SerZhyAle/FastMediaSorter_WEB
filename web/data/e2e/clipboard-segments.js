@@ -11,11 +11,17 @@ export const segmentSize = 65536;
 
 const sealedSegmentSize = segmentSize + tagLength;
 const valueKeyInfo = ascii('fmsx-e2e-v1 clipboard');
+const ticketValueKeyInfo = ascii('fmsx-e2e-v1 ticket');
 const empty = new Uint8Array(0);
 
 // The value key, from the box's content key; non-extractable.
 export async function deriveValueKey(contentKey) {
   return importAesKey(await hkdf(contentKey, valueKeyInfo, 32));
+}
+
+// The ticket-channel value key (DEVICE-EXCHANGE 1.20 item GJ), from the packet box's content key.
+export async function deriveTicketValueKey(contentKey) {
+  return importAesKey(await hkdf(contentKey, ticketValueKeyInfo, 32));
 }
 
 export function sealedSizeOf(clearSize) {

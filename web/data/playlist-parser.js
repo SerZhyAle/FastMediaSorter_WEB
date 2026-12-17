@@ -1,11 +1,16 @@
 import { log } from './log.js';
 import { classifyStreamMediaKind, isLaunchableStreamUrl } from './streams-catalog.js';
 
-// USER-PLAYLIST 0.14 parser & exporter: Extended M3U8, #EXT-X- line-start HLS manifest refusal,
+// USER-PLAYLIST 0.15 parser & exporter: Extended M3U8 (#EXTINF group-title/tvg-id, entry-scoped
+// #EXTVLCOPT:http-user-agent/http-referrer with validation), #EXT-X- line-start HLS manifest refusal,
 // .sza-playlist.json refusal (JsonCarrierUnread), 32 MiB ceiling, media-stream response header
-// refusal, and exact section 11 raw-component duplicate key derivation.
+// refusal, exact section 11 raw-component duplicate key derivation, and privacy-by-default export.
 
 export const MAX_PLAYLIST_BYTES = 33554432;
+export const MAX_USER_AGENT_LENGTH = 1024;
+export const MAX_REFERRER_LENGTH = 2048;
+
+const ASCII_CONTROL_RE = /[\u0000-\u001f\u007f]/u;
 
 const DEFAULT_PORTS = Object.freeze({ http: '80', https: '443', rtsp: '554' });
 const PLAYLIST_CONTENT_TYPES = new Set([
@@ -94,7 +99,19 @@ function parseExtInfAttributes(attrText) {
   return attrs;
 }
 
-// USER-PLAYLIST 0.14 section 8.2: title is the trimmed text after the first unquoted comma.
+export function sanitizePlaylistHeaderValue(rawValue, maxLength) {
+  const trimmed = String(rawValue ?? '').replace(/^ +| +$/gu, '');
+  if (!trimmed || /^\s+$/u.test(trimmed)) return { ok: false, value: null };
+  if (trimmed.length > maxLength) return { ok: false, value: null };
+  if (ASCII_CONTROL_RE.test(trimmed)) return { ok: false, value: null };
+  return { ok: true, value: trimmed };
+}
+
+function sanitizeExtInfAttribute(value) {
+  return String(value ?? '').replace(/[\r\n]+/gu, ' ').replace(/"/gu, '').trim();
+}
+
+// USER-PLAYLIST 0.15 sections 8.2 & 12.1: title is the trimmed text after the first unquoted comma.
 export function parseExtInfTitle(line) {
   const rest = line.replace(/^#EXTINF:\s*/iu, '');
   let inQuotes = false;
@@ -113,6 +130,7 @@ export function parseExtInfTitle(line) {
   return {
     title,
     tvgName: (attrs['tvg-name'] ?? '').trim(),
+    tvgId: (attrs['tvg-id'] ?? '').trim(),
     groupTitle: (attrs['group-title'] ?? '').trim(),
   };
 }
@@ -127,23 +145,23 @@ function hostFallbackTitle(rawUrl) {
 export function parseUserPlaylist({ text = '', bytes = null, filename = '' } = {}) {
   const cleanName = String(filename ?? '').trim().toLowerCase();
   if (cleanName.endsWith('.sza-playlist.json')) {
-    return { status: 'JsonCarrierUnread', entries: [], skipped: 0, invalid: 0 };
+    return { status: 'JsonCarrierUnread', entries: [], skipped: 0, invalid: 0, ignoredHeaders: 0 };
   }
   if (bytes && bytes.byteLength > MAX_PLAYLIST_BYTES) {
-    return { status: 'TooLarge', entries: [], skipped: 0, invalid: 0 };
+    return { status: 'TooLarge', entries: [], skipped: 0, invalid: 0, ignoredHeaders: 0 };
   }
   const sourceText = typeof text === 'string' && text.length > 0
     ? text
     : (bytes ? new TextDecoder('utf-8').decode(bytes) : '');
   if (!bytes && new TextEncoder().encode(sourceText).byteLength > MAX_PLAYLIST_BYTES) {
-    return { status: 'TooLarge', entries: [], skipped: 0, invalid: 0 };
+    return { status: 'TooLarge', entries: [], skipped: 0, invalid: 0, ignoredHeaders: 0 };
   }
   const cleanText = sourceText.charCodeAt(0) === 0xfeff ? sourceText.slice(1) : sourceText;
   const lines = cleanText.split(/\r?\n/u);
 
   for (const rawLine of lines) {
     if (rawLine.trim().startsWith('#EXT-X-')) {
-      return { status: 'HlsManifest', entries: [], skipped: 0, invalid: 0 };
+      return { status: 'HlsManifest', entries: [], skipped: 0, invalid: 0, ignoredHeaders: 0 };
     }
   }
 
@@ -151,7 +169,9 @@ export function parseUserPlaylist({ text = '', bytes = null, filename = '' } = {
   const seenKeys = new Set();
   let skipped = 0;
   let invalid = 0;
+  let ignoredHeaders = 0;
   let pendingInfo = null;
+  let pendingHeaders = { httpUserAgent: null, httpReferrer: null };
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -159,11 +179,28 @@ export function parseUserPlaylist({ text = '', bytes = null, filename = '' } = {
     if (line.startsWith('#')) {
       if (/^#EXTINF:/iu.test(line)) {
         pendingInfo = parseExtInfTitle(line);
+      } else {
+        const directiveLine = rawLine.replace(/^[ \t]+/gu, '');
+        const uaMatch = /^#EXTVLCOPT:http-user-agent=(.*)$/iu.exec(directiveLine);
+        if (uaMatch) {
+          const checked = sanitizePlaylistHeaderValue(uaMatch[1], MAX_USER_AGENT_LENGTH);
+          if (checked.ok) pendingHeaders.httpUserAgent = checked.value;
+          else ignoredHeaders += 1;
+        } else {
+          const refMatch = /^#EXTVLCOPT:http-referrer=(.*)$/iu.exec(directiveLine);
+          if (refMatch) {
+            const checked = sanitizePlaylistHeaderValue(refMatch[1], MAX_REFERRER_LENGTH);
+            if (checked.ok) pendingHeaders.httpReferrer = checked.value;
+            else ignoredHeaders += 1;
+          }
+        }
       }
       continue;
     }
     const info = pendingInfo;
+    const headers = pendingHeaders;
     pendingInfo = null;
+    pendingHeaders = { httpUserAgent: null, httpReferrer: null };
     if (!isLaunchableStreamUrl(line)) {
       invalid += 1;
       continue;
@@ -181,20 +218,32 @@ export function parseUserPlaylist({ text = '', bytes = null, filename = '' } = {
       title,
       mediaKind: classifyStreamMediaKind(line, ''),
       category: info?.groupTitle || null,
+      tvgId: info?.tvgId || null,
+      httpUserAgent: headers.httpUserAgent,
+      httpReferrer: headers.httpReferrer,
     });
   }
 
-  return { status: 'Ok', entries, skipped, invalid };
+  return { status: 'Ok', entries, skipped, invalid, ignoredHeaders };
 }
 
-export function exportExtendedM3u8(channels) {
+export function exportExtendedM3u8(channels, { includeCustomHeaders = false } = {}) {
   const lines = ['#EXTM3U'];
   for (const ch of channels ?? []) {
     if (!ch || !ch.url) continue;
     const flatTitle = String(ch.title ?? ch.url).replace(/[\r\n]+/gu, ' ').trim() || ch.url;
-    const flatGroup = String(ch.category ?? '').replace(/[\r\n"]+/gu, ' ').trim();
-    const attr = flatGroup ? ` group-title="${flatGroup}"` : '';
-    lines.push(`#EXTINF:-1${attr},${flatTitle}`);
+    const flatTvgId = sanitizeExtInfAttribute(ch.tvgId);
+    const flatGroup = sanitizeExtInfAttribute(ch.category);
+    let attrs = '';
+    if (flatTvgId) attrs += ` tvg-id="${flatTvgId}"`;
+    if (flatGroup) attrs += ` group-title="${flatGroup}"`;
+    lines.push(`#EXTINF:-1${attrs},${flatTitle}`);
+    if (includeCustomHeaders) {
+      const ua = sanitizePlaylistHeaderValue(ch.httpUserAgent, MAX_USER_AGENT_LENGTH);
+      if (ua.ok) lines.push(`#EXTVLCOPT:http-user-agent=${ua.value}`);
+      const ref = sanitizePlaylistHeaderValue(ch.httpReferrer, MAX_REFERRER_LENGTH);
+      if (ref.ok) lines.push(`#EXTVLCOPT:http-referrer=${ref.value}`);
+    }
     lines.push(ch.url);
   }
   return `${lines.join('\n')}\n`;

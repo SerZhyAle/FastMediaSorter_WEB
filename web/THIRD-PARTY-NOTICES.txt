@@ -37,3 +37,13 @@ licence and where its sources live.
      https://github.com/101arrowz/fflate.
    - jxl-rs-polyfill 0.2.0 (jxl_wasm.js, jxl_wasm_bg.wasm) - BSD 3-Clause License,
      https://github.com/hjanuschka/jxl-rs-polyfill (wrapping https://github.com/libjxl/jxl-rs).
+
+6. Sza.UiKit.Web 0.1.0 (web/vendor/sza-uikit/)
+   - Sza.UiKit.Web 0.1.0 (tokens.css, glyphs.css, sza-uikit.css, sza-uikit.js,
+     sza-uikit.mjs, VERSION.json, LICENSE.txt, README.md, COVERAGE.md) - MIT License,
+     copied verbatim from FastMediaSorter_Lite (src/UiKitWeb), token source
+     Sza.UiKit 0.3.0 (generated 2026-12-05), governing contract PAGE-STYLE 3.15.
+
+7. jsQR 1.4.0 (web/vendor/jsqr/)
+   - jsQR 1.4.0 (jsQR.js) - Apache License 2.0,
+     https://github.com/cozmo/jsQR (used locally in the browser for QR decoding).

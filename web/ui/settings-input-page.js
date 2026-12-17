@@ -4,12 +4,26 @@ import {
   PAD_ACTIONS_BROWSE,
   PAD_ACTIONS_PLAYER,
 } from '../app/input-bindings.js';
-import { commandButton, element, markUnavailable, topicGroup } from './components.js';
+import { commandButton, element, glyph, markUnavailable, topicGroup } from './components.js';
 
 // Input settings page (F142 keyboard shortcuts + F1 help card; F143 gamepad & TV remote).
 
 function fill(text, values) {
   return String(text ?? '').replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match));
+}
+
+function keycapsNode(chordText, isKeyChord) {
+  if (!isKeyChord || !chordText) {
+    return element('span', { class: 'binding-chord', text: chordText });
+  }
+  const parts = chordText === '+' ? ['+'] : chordText.split('+').filter(Boolean);
+  if (parts.length === 0) return element('span', { class: 'binding-chord', text: chordText });
+  const children = [];
+  parts.forEach((part, index) => {
+    if (index > 0) children.push(element('span', { class: 'uk-plus', text: '+' }));
+    children.push(element('span', { class: 'uk-keycap', text: part }));
+  });
+  return element('span', { class: 'binding-chord uk-keycaps' }, children);
 }
 
 function buttonLabel(index) {
@@ -50,13 +64,14 @@ export function inputSettingsPage({
   const keyboardRows = CONFIGURABLE_ACTIONS.map((action) => {
     const entry = inputBindings.keyboard?.[action.id] ?? { chord: action.defaultChord, enabled: true };
     const capturing = inputUiState.capturingKeyAction === action.id;
+    const isChord = !capturing && entry.enabled !== false && Boolean(entry.chord);
     const chordText = capturing
       ? settingsStrings.inputKeyCapturePrompt
       : (entry.enabled === false || !entry.chord ? settingsStrings.inputDisabledValue : entry.chord);
     return element('li', { class: 'binding-row', 'data-action-id': action.id }, [
       element('div', { class: 'binding-info' }, [
         element('span', { class: 'binding-name', text: settingsStrings[action.labelKey] ?? action.id }),
-        element('span', { class: 'binding-chord', text: chordText }),
+        keycapsNode(chordText, isChord),
       ]),
       element('div', { class: 'binding-actions' }, [
         commandButton({
@@ -88,9 +103,12 @@ export function inputSettingsPage({
     onToggle: (expanded) => actions.setSettingsGroupExpanded('settings-group-keyboard', expanded),
     body: [
       element('p', { text: settingsStrings.inputKeyboardIntro }),
-      element('div', { class: 'settings-warning-box' }, [
-        element('strong', { text: settingsStrings.inputHelpCardTitle }),
-        element('p', { text: settingsStrings.inputHelpCardBody }),
+      element('div', { class: 'settings-warning-box uk-notice uk-notice-warning' }, [
+        glyph('status.warning'),
+        element('div', { class: 'uk-notice-text' }, [
+          element('strong', { text: settingsStrings.inputHelpCardTitle }),
+          element('p', { text: settingsStrings.inputHelpCardBody }),
+        ]),
       ]),
       element('div', { class: 'settings-field-row' }, [
         element('strong', { text: `${settingsStrings.inputKeyboardLockLabel}: ` }),
@@ -105,7 +123,7 @@ export function inputSettingsPage({
           onActivate: actions.resetAllInputBindings,
         }),
       ]),
-      element('ul', { class: 'binding-list' }, keyboardRows),
+      element('ul', { class: 'binding-list uk-list-frame' }, keyboardRows),
     ],
   });
   keyboardGroup.setAttribute('aria-label', settingsStrings.inputKeyboardGroup);
@@ -128,7 +146,7 @@ export function inputSettingsPage({
 
   function buildPadList(viewKey, actionsMeta) {
     const viewMap = inputBindings.gamepad?.[viewKey] ?? {};
-    return element('ul', { class: 'binding-list' }, actionsMeta.map((meta) => {
+    return element('ul', { class: 'binding-list uk-list-frame' }, actionsMeta.map((meta) => {
       const capturing = inputUiState.capturingPad?.view === viewKey && inputUiState.capturingPad?.actionId === meta.id;
       const btn = commandButton({
         id: `input.pad.${viewKey}.${meta.id}`,
@@ -156,7 +174,7 @@ export function inputSettingsPage({
 
   function buildRemoteList(viewKey, actionsMeta) {
     const viewMap = inputBindings.remote?.[viewKey] ?? {};
-    return element('ul', { class: 'binding-list' }, actionsMeta.map((meta) => {
+    return element('ul', { class: 'binding-list uk-list-frame' }, actionsMeta.map((meta) => {
       const capturing = inputUiState.capturingRemote?.view === viewKey && inputUiState.capturingRemote?.actionId === meta.id;
       return element('li', { class: 'binding-row' }, [
         element('div', { class: 'binding-info' }, [

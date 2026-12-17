@@ -1,103 +1,57 @@
+/* Application token bridge over Sza.UiKit.Web (web/vendor/sza-uikit/tokens.css).
+   Semantic UI roles alias --uk-* custom properties so light, dark and contrast themes stay
+   governed by the shared kit while keeping web input-profile target floors and product-only
+   viewer/editor/reader tokens. */
+
 :root {
-  color-scheme: light;
-  --surface-window: #ffffff;
-  --surface-raised: #ffffff;
-  --surface-sunken: #f2f4f7;
-  --surface-selected: #dbeafe;
-  --surface-alternate: #f5f7fa;
-  --control: #ffffff;
-  --control-hover: #e9edf3;
-  --control-pressed: #d7dee8;
-  --border: #5a6675;
-  --text-primary: #17202c;
-  --text-muted: #465362;
-  --text-disabled: #67717d;
-  --accent: #174a8b;
-  --accent-hover: #10396f;
-  --accent-ink: #ffffff;
-  --link: #174a8b;
-  --info: #174a8b;
-  --danger: #a11d24;
-  --danger-ink: #ffffff;
-  --warning: #744600;
-  --success: #176235;
-  --group-header: #e5eaf1;
-  --focus: #003e9c;
-  --scrim: #17202c66;
+  color-scheme: dark;
+  --surface-window: var(--uk-surface-window);
+  --surface-raised: var(--uk-surface-raised);
+  --surface-sunken: var(--uk-surface-sunken);
+  --surface-selected: var(--uk-surface-selected);
+  --surface-alternate: var(--uk-row-alternate);
+  --control: var(--uk-control);
+  --control-hover: var(--uk-control-hover);
+  --control-pressed: var(--uk-control-pressed);
+  --border: var(--uk-border);
+  --border-dim: var(--uk-border-dim);
+  --hairline: var(--uk-hairline);
+  --text-primary: var(--uk-text-primary);
+  --text-muted: var(--uk-text-muted);
+  --text-disabled: var(--uk-text-disabled);
+  --accent: var(--uk-accent);
+  --accent-hover: color-mix(in srgb, var(--uk-accent) 85%, var(--uk-text-primary));
+  --accent-ink: var(--uk-accent-ink);
+  --link: var(--uk-link);
+  --info: var(--uk-info);
+  --info-tint: var(--uk-info-tint);
+  --danger: var(--uk-danger);
+  --danger-ink: var(--uk-accent-ink);
+  --danger-frame: var(--uk-danger-frame);
+  --danger-tint: var(--uk-danger-tint);
+  --warning: var(--uk-warning);
+  --warning-tint: var(--uk-warning-tint);
+  --success: var(--uk-success);
+  --success-tint: var(--uk-success-tint);
+  --lock-tint: var(--uk-lock-tint);
+  --selection-fill: var(--uk-selection-fill);
+  --selection-ink: var(--uk-selection-ink);
+  --group-header: var(--uk-band);
+  --focus: var(--uk-accent-ring);
+  --scrim: color-mix(in srgb, var(--uk-surface-sunken) 62%, transparent);
   --ui-scale: 1;
+  --uk-scale: var(--ui-scale);
   --target-base: 48px;
   --glyph-base: 20px;
   --padding-inline-base: 16px;
   --check-base: 24px;
   --target: calc(var(--target-base) * var(--ui-scale));
   --glyph: calc(var(--glyph-base) * var(--ui-scale));
+  --ui-glyph: var(--glyph);
   --padding-inline: calc(var(--padding-inline-base) * var(--ui-scale));
   --gap: calc(8px * var(--ui-scale));
   --group-gap: calc(16px * var(--ui-scale));
   --radius: calc(4px * var(--ui-scale));
-  --dest-1: #174a8b;
-  --dest-ink-1: #ffffff;
-  --dest-2: #176235;
-  --dest-ink-2: #ffffff;
-  --dest-3: #8a3d00;
-  --dest-ink-3: #ffffff;
-  --dest-4: #6a287e;
-  --dest-ink-4: #ffffff;
-  --dest-5: #0e636e;
-  --dest-ink-5: #ffffff;
-  --dest-6: #942336;
-  --dest-ink-6: #ffffff;
-  --dest-7: #4a5514;
-  --dest-ink-7: #ffffff;
-  --dest-8: #3e4784;
-  --dest-ink-8: #ffffff;
-  --dest-9: #78355b;
-  --dest-ink-9: #ffffff;
-  --dest-0: #3d4854;
-  --dest-ink-0: #ffffff;
-  --sub-white: #ffffff;
-  --sub-yellow: #ffe45e;
-  --sub-cyan: #72efdd;
-  --sub-green: #9bf6a6;
-  --sub-bg: rgba(16, 18, 22, 0.78);
-  --tok-keyword: #174a8b;
-  --tok-string: #176235;
-  --tok-comment: #465362;
-  --tok-number: #8a3d00;
-  --tok-tag: #6a287e;
-  --tok-heading: #174a8b;
-  --reader-sepia-bg: #f5ecd9;
-  --reader-sepia-fg: #3b2b1a;
-  --reader-paper-bg: #ffffff;
-  --reader-paper-fg: #17202c;
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --surface-window: #141a22;
-  --surface-raised: #1c2530;
-  --surface-sunken: #10161d;
-  --surface-selected: #294769;
-  --surface-alternate: #202a36;
-  --control: #263341;
-  --control-hover: #35475a;
-  --control-pressed: #425972;
-  --border: #a3b2c2;
-  --text-primary: #f3f6fa;
-  --text-muted: #ced7e1;
-  --text-disabled: #9ba9b7;
-  --accent: #a9cbff;
-  --accent-hover: #c6ddff;
-  --accent-ink: #102844;
-  --link: #a9cbff;
-  --info: #a9cbff;
-  --danger: #ffb3b5;
-  --danger-ink: #510008;
-  --warning: #ffd28c;
-  --success: #a3e6b8;
-  --group-header: #303e4e;
-  --focus: #b7d3ff;
-  --scrim: #000000a0;
   --dest-1: #9ac3ff;
   --dest-ink-1: #101820;
   --dest-2: #8ee2ad;
@@ -135,6 +89,46 @@
   --reader-paper-fg: #17202c;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+  --danger-ink: #ffffff;
+  --dest-1: #174a8b;
+  --dest-ink-1: #ffffff;
+  --dest-2: #176235;
+  --dest-ink-2: #ffffff;
+  --dest-3: #8a3d00;
+  --dest-ink-3: #ffffff;
+  --dest-4: #6a287e;
+  --dest-ink-4: #ffffff;
+  --dest-5: #0e636e;
+  --dest-ink-5: #ffffff;
+  --dest-6: #942336;
+  --dest-ink-6: #ffffff;
+  --dest-7: #4a5514;
+  --dest-ink-7: #ffffff;
+  --dest-8: #3e4784;
+  --dest-ink-8: #ffffff;
+  --dest-9: #78355b;
+  --dest-ink-9: #ffffff;
+  --dest-0: #3d4854;
+  --dest-ink-0: #ffffff;
+  --sub-white: #ffffff;
+  --sub-yellow: #ffe45e;
+  --sub-cyan: #72efdd;
+  --sub-green: #9bf6a6;
+  --sub-bg: rgba(16, 18, 22, 0.78);
+  --tok-keyword: #174a8b;
+  --tok-string: #176235;
+  --tok-comment: #465362;
+  --tok-number: #8a3d00;
+  --tok-tag: #6a287e;
+  --tok-heading: #174a8b;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 :root[data-input-profile='pointer'] {
   --target-base: 32px;
   --glyph-base: 16px;
@@ -142,8 +136,56 @@
   --check-base: 20px;
 }
 
+/* Keep UI-SIZING web target floors (48/32 ordinary, 42/28 at 0.875 compact) across kit controls. */
+:root,
+:root[data-uk-profile='ordinary'],
+:root[data-input-profile='pointer'] {
+  --uk-m-control-height: var(--target);
+  --uk-m-row-height: var(--target);
+  --uk-m-group-header-height: var(--target);
+  --uk-m-check-size: calc(var(--check-base) * var(--ui-scale));
+}
+
 @media (forced-colors: active) {
-  :root, :root[data-theme='dark'] {
+  :root,
+  :root[data-theme='light'],
+  :root[data-theme='dark'] {
+    --uk-surface-window: Canvas;
+    --uk-surface-raised: Canvas;
+    --uk-surface-sunken: Canvas;
+    --uk-surface-selected: Highlight;
+    --uk-row-alternate: Canvas;
+    --uk-control: ButtonFace;
+    --uk-control-hover: ButtonFace;
+    --uk-control-pressed: ButtonFace;
+    --uk-border: ButtonText;
+    --uk-border-dim: ButtonText;
+    --uk-hairline: ButtonText;
+    --uk-text-primary: CanvasText;
+    --uk-text-muted: CanvasText;
+    --uk-text-disabled: GrayText;
+    --uk-accent: Highlight;
+    --uk-accent-ink: HighlightText;
+    --uk-accent-ring: Highlight;
+    --uk-selection-fill: Highlight;
+    --uk-selection-ink: HighlightText;
+    --uk-link: LinkText;
+    --uk-info: CanvasText;
+    --uk-info-ink: CanvasText;
+    --uk-info-tint: Canvas;
+    --uk-success: CanvasText;
+    --uk-success-ink: CanvasText;
+    --uk-success-tint: Canvas;
+    --uk-warning: CanvasText;
+    --uk-warning-ink: CanvasText;
+    --uk-warning-tint: Canvas;
+    --uk-danger: ButtonText;
+    --uk-danger-ink: ButtonText;
+    --uk-danger-frame: ButtonText;
+    --uk-danger-tint: Canvas;
+    --uk-lock-tint: ButtonFace;
+    --uk-band: ButtonFace;
+    --uk-band-muted: ButtonText;
     --surface-window: Canvas;
     --surface-raised: Canvas;
     --surface-sunken: Canvas;

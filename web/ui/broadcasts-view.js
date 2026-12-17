@@ -3,6 +3,7 @@ import { fill, formatTime, messageBlock, section } from './account-parts.js';
 import { broadcastSection } from './broadcast-view.js';
 import { castOfferSection, castSection, createBroadcasterState, importSection, liveSection, preparedSection } from './broadcaster-view.js';
 import { broadcastItem } from './devices-view.js';
+import { fileHandlingSupport } from '../data/browser-facts.js';
 import { log } from '../data/log.js';
 
 // "My broadcasts" work surface (FMSWEB-0035, feature matrix row 21): live broadcasts aggregated from
@@ -57,11 +58,15 @@ export function createBroadcastsView({
   prepared = null,
   imports = null,
   cast = null,
+  fileHandlingInfo = () => fileHandlingSupport(globalThis.window),
+  qrReader = null,
+  openCamera = undefined,
+  stopStream = undefined,
 }) {
   const root = element('div', { class: 'account broadcasts-page' });
   // Typed values, cached checks and notices of this mount; the rebuild in update() restores them.
   const forms = createBroadcasterState();
-  const view = { state: forms, update: () => update() };
+  const view = { root, state: forms, update: () => update() };
 
   // What this browser can send depends on the account's connection: asked again when its phase changes.
   function refreshAvailability() {
@@ -131,7 +136,7 @@ export function createBroadcastsView({
       const staleWithBroadcasts = (directory.state.staleDevices ?? []).filter((d) => d.broadcasts?.length > 0);
       if (staleWithBroadcasts.length > 0) {
         children.push(element('p', { class: 'explanation stale-note', text: strings.broadcastsStaleNote }));
-        children.push(element('ul', { class: 'device-list' }, staleWithBroadcasts.map((device) =>
+        children.push(element('ul', { class: 'device-list uk-list-frame' }, staleWithBroadcasts.map((device) =>
           deviceBroadcastGroup(device, { strings, language, stale: true })
         )));
       }
@@ -142,7 +147,7 @@ export function createBroadcastsView({
       if (devicesWithBroadcasts.length === 0) {
         children.push(element('p', { class: 'explanation', role: 'status', text: strings.broadcastsNone }));
       } else {
-        children.push(element('ul', { class: 'device-list' }, devicesWithBroadcasts.map((device) =>
+        children.push(element('ul', { class: 'device-list uk-list-frame' }, devicesWithBroadcasts.map((device) =>
           deviceBroadcastGroup(device, {
             strings,
             language,
@@ -166,7 +171,7 @@ export function createBroadcastsView({
       parts.push(liveSection({ producer, strings, view }));
     }
     if (prepared) parts.push(preparedSection({ prepared, producer, strings, language, view }));
-    if (imports) parts.push(importSection({ imports, strings, language, view }));
+    if (imports) parts.push(importSection({ imports, strings, language, view, root, fileHandlingInfo, qrReader, openCamera, stopStream }));
     parts.push(broadcastsListSection());
     return parts.filter(Boolean);
   }
@@ -193,5 +198,12 @@ export function createBroadcastsView({
       update();
     }, (error) => log.warn(`code reading support unknown (${error && error.name})`));
   }
-  return Object.freeze({ root, update });
+  return Object.freeze({
+    root,
+    update,
+    dispose() {
+      forms.activeScanner?.close();
+      forms.activeScanner = null;
+    },
+  });
 }

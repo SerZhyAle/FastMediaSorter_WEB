@@ -7,30 +7,48 @@ import { createStreamsStore } from '../data/streams-store.js';
 import { syncPinnedStreams } from './quick-launch.js';
 import { createRadioPlayer } from './stream-radio-player.js';
 import { createVideoStreamPlayer } from './stream-video-player.js';
-import { computeStreamFacets, filterAndSortStreams } from './streams-filter.js';
+import { computeStreamFacets, filterAndSortStreams, visibleStreamSources } from './streams-filter.js';
+import {
+  buildFailureReport,
+  classifyFailureCode,
+  classifyTransportCategory,
+  failureMessageKey,
+  resolveChannelOwnership,
+} from './streams-failure.js';
 
-// Application session for the Internet Streams screen (F098, F099, F100, F102, F103).
+// Application session for the Internet Streams screen (F098, F099, F100, F102, F103) and STREAM-BANK rule 16.
 
 export function createStreamsSession({
   store = createStreamsStore(),
   fetchImpl = globalThis.fetch,
   win = globalThis.window,
   getGlobalLanguage = () => 'en',
+  productVersion = 'dev',
+  copyText = null,
+  timers = null,
+  audioFactory = null,
+  makeSink = null,
+  scope = null,
   onChange = () => {},
 } = {}) {
   let sources = [];
+  let hiddenCatalog = {};
   let atlas = null;
   let atlasBitmap = null;
   let catalogMeta = null;
   let displayMode = 'LIST';
   let pageLimit = 50;
-  let openPanel = null; // 'import-url' | 'manual' | 'save-mp4' | null
+  let openPanel = null; // 'import-url' | 'manual' | 'save-mp4' | 'export-m3u' | 'hidden-catalog' | null
   let editingManualId = null;
   let refreshing = false;
   let refreshAbort = null;
   let saveAbort = null;
   let statusNotice = null;
   let pendingFocusChannelId = null;
+  let failureDialog = null;
+  let activePlayChannel = null;
+  let lastRadioPhase = 'stopped';
+  let lastVideoPhase = 'idle';
   let saveState = {
     busy: false,
     url: '',
@@ -59,11 +77,47 @@ export function createStreamsSession({
   let radioState = { phase: 'stopped', channelId: null, stationTitle: '', nowPlaying: null, icyState: 'none', autoplayBlocked: false, errorReason: null, retryable: false };
   let videoState = { phase: 'idle', channelId: null, title: '', route: 'none', degraded: false, degradedReason: null, variants: [], currentVariant: null, audioTracks: [], selectedAudioLang: null, subtitleTracks: [], selectedSubtitleLang: null, subtitlesEnabled: false, errorReason: null, retryable: false };
 
+  function openFailureFromPlayer(surface, next) {
+    const channel = sources.find((row) => row.id === next.channelId)
+      || (activePlayChannel && activePlayChannel.id === next.channelId ? activePlayChannel : null);
+    const ownership = resolveChannelOwnership(channel);
+    const url = channel?.url || next.url || '';
+    const route = next.route || 'none';
+    const channelTitle = channel?.title || next.stationTitle || next.title || '';
+    failureDialog = {
+      surface,
+      channelId: next.channelId ?? channel?.id ?? null,
+      channelTitle,
+      ownership,
+      retryable: Boolean(next.retryable),
+      errorReason: next.errorReason ?? null,
+      failureCode: classifyFailureCode(next.errorReason),
+      messageKey: failureMessageKey(next.errorReason),
+      transportCategory: classifyTransportCategory({ surface, url, route }),
+      reportText: buildFailureReport({
+        productVersion,
+        surface,
+        url,
+        route,
+        errorReason: next.errorReason,
+      }),
+      confirmingDelete: false,
+      copyStatus: null,
+    };
+  }
+
   const radioPlayer = createRadioPlayer({
     fetchImpl,
     pageProtocol: win?.location?.protocol || 'https:',
+    ...(timers ? { timers } : {}),
+    ...(audioFactory ? { audioFactory } : {}),
+    ...(makeSink ? { makeSink } : {}),
+    ...(scope ? { scope } : {}),
     onChange: (next) => {
+      const enteredFailed = next.phase === 'failed' && lastRadioPhase !== 'failed';
+      lastRadioPhase = next.phase;
       radioState = next;
+      if (enteredFailed) openFailureFromPlayer('inline-audio', next);
       emit();
     },
   });
@@ -73,8 +127,14 @@ export function createStreamsSession({
     store,
     pageProtocol: win?.location?.protocol || 'https:',
     getGlobalLanguage,
+    ...(timers ? { timers } : {}),
+    ...(makeSink ? { makeSink } : {}),
+    ...(scope ? { scope } : {}),
     onChange: (next) => {
+      const enteredFailed = next.phase === 'failed' && lastVideoPhase !== 'failed';
+      lastVideoPhase = next.phase;
       videoState = next;
+      if (enteredFailed) openFailureFromPlayer('full-screen', next);
       emit();
     },
   });
@@ -97,11 +157,15 @@ export function createStreamsSession({
   }
 
   function snapshot() {
-    const facets = computeStreamFacets(sources);
-    const filtered = filterAndSortStreams(sources, filter);
+    const visibleSources = visibleStreamSources(sources, hiddenCatalog);
+    const facets = computeStreamFacets(visibleSources);
+    const filtered = filterAndSortStreams(visibleSources, filter);
     const visible = filtered.slice(0, pageLimit);
+    const hiddenList = Object.values(hiddenCatalog)
+      .sort((a, b) => (b.hiddenAt || 0) - (a.hiddenAt || 0) || (a.title || '').localeCompare(b.title || ''));
     return {
       sources,
+      visibleSources,
       filtered,
       visible,
       hasMore: filtered.length > visible.length,
@@ -114,6 +178,9 @@ export function createStreamsSession({
       catalogMeta,
       atlas,
       atlasBitmap,
+      hiddenCatalog: hiddenList,
+      hiddenCatalogCount: hiddenList.length,
+      failureDialog: failureDialog ? { ...failureDialog } : null,
       radio: radioState,
       video: videoState,
       save: { ...saveState },
@@ -124,9 +191,10 @@ export function createStreamsSession({
   async function reloadFromStore() {
     const loaded = await store.loadAll();
     sources = loaded.sources;
+    hiddenCatalog = loaded.hiddenCatalog && typeof loaded.hiddenCatalog === 'object' ? { ...loaded.hiddenCatalog } : {};
     catalogMeta = loaded.catalogMeta;
     atlas = loaded.atlas;
-    syncPinnedStreams(sources);
+    syncPinnedStreams(visibleStreamSources(sources, hiddenCatalog));
     if (pendingFocusChannelId) {
       const target = sources.find((row) => row.id === pendingFocusChannelId);
       pendingFocusChannelId = null;
@@ -248,7 +316,13 @@ export function createStreamsSession({
       }
       const res = await store.importPlaylistEntries(parsed.entries);
       await reloadFromStore();
-      statusNotice = { kind: 'import-ok', added: res.added, duplicate: res.duplicate, skipped: parsed.skipped };
+      statusNotice = {
+        kind: 'import-ok',
+        added: res.added,
+        duplicate: res.duplicate,
+        skipped: parsed.skipped,
+        ignoredHeaders: parsed.ignoredHeaders || 0,
+      };
       emit();
     },
 
@@ -266,14 +340,24 @@ export function createStreamsSession({
       const res = await store.importPlaylistEntries(parsed.entries);
       await reloadFromStore();
       openPanel = null;
-      statusNotice = { kind: 'import-ok', added: res.added, duplicate: res.duplicate, skipped: parsed.skipped };
+      statusNotice = {
+        kind: 'import-ok',
+        added: res.added,
+        duplicate: res.duplicate,
+        skipped: parsed.skipped,
+        ignoredHeaders: parsed.ignoredHeaders || 0,
+      };
       emit();
       return true;
     },
 
-    exportPlaylist() {
-      const text = exportExtendedM3u8(sources);
+    exportPlaylist({ includeCustomHeaders = false } = {}) {
+      const text = exportExtendedM3u8(sources, { includeCustomHeaders: Boolean(includeCustomHeaders) });
       saveBytes('streams-playlist.m3u8', new TextEncoder().encode(text), 'audio/x-mpegurl');
+      if (openPanel === 'export-m3u') {
+        openPanel = null;
+        emit();
+      }
     },
 
     async saveManualChannel({ title, url, mediaKind }) {
@@ -292,10 +376,113 @@ export function createStreamsSession({
     },
 
     async deleteChannel(id) {
+      const res = await store.removeUserChannel(id);
+      if (!res.ok) return false;
       if (radioState.channelId === id) radioPlayer.stop();
       if (videoState.channelId === id) videoPlayer.stop();
-      await store.removeChannel(id);
+      if (failureDialog?.channelId === id) failureDialog = null;
       await reloadFromStore();
+      return true;
+    },
+
+    async hideCatalogChannel(id) {
+      const res = await store.hideCatalogChannel(id);
+      if (!res.ok) return res;
+      if (radioState.channelId === id) radioPlayer.stop();
+      if (videoState.channelId === id) videoPlayer.stop();
+      if (failureDialog?.channelId === id) failureDialog = null;
+      await reloadFromStore();
+      return res;
+    },
+
+    async unhideCatalogChannel(url) {
+      const res = await store.unhideCatalogChannel(url);
+      await reloadFromStore();
+      return res;
+    },
+
+    async resetHiddenCatalogChannels() {
+      const res = await store.resetHiddenCatalogChannels();
+      if (openPanel === 'hidden-catalog') openPanel = null;
+      await reloadFromStore();
+      return res;
+    },
+
+    keepFailedChannel() {
+      if (!failureDialog) return;
+      failureDialog = null;
+      emit();
+    },
+
+    retryFailedChannel() {
+      if (!failureDialog || !failureDialog.retryable) return false;
+      const surface = failureDialog.surface;
+      failureDialog = null;
+      if (surface === 'inline-audio') radioPlayer.retry();
+      else videoPlayer.retry();
+      return true;
+    },
+
+    async copyFailureReport() {
+      if (!failureDialog) return { ok: false, text: '' };
+      const text = failureDialog.reportText;
+      let ok = false;
+      if (typeof copyText === 'function') {
+        ok = Boolean(await copyText(text));
+      } else if (typeof win?.navigator?.clipboard?.writeText === 'function') {
+        try {
+          await win.navigator.clipboard.writeText(text);
+          ok = true;
+        } catch (error) {
+          log.info(`streams failure report copy refused (${error && error.name})`);
+          ok = false;
+        }
+      }
+      failureDialog = { ...failureDialog, copyStatus: ok ? 'copied' : 'failed' };
+      emit();
+      return { ok, text };
+    },
+
+    async hideFailedChannel() {
+      if (!failureDialog || failureDialog.ownership !== 'catalog') {
+        return { ok: false, reason: 'not-catalog' };
+      }
+      const id = failureDialog.channelId;
+      const res = await store.hideCatalogChannel(id);
+      if (!res.ok) return res;
+      if (radioState.channelId === id) radioPlayer.stop();
+      if (videoState.channelId === id) videoPlayer.stop();
+      failureDialog = null;
+      await reloadFromStore();
+      return res;
+    },
+
+    requestDeleteFailedChannel() {
+      if (!failureDialog || failureDialog.ownership !== 'user') return false;
+      failureDialog = { ...failureDialog, confirmingDelete: true };
+      emit();
+      return true;
+    },
+
+    cancelDeleteFailedChannel() {
+      if (!failureDialog || !failureDialog.confirmingDelete) return false;
+      failureDialog = { ...failureDialog, confirmingDelete: false };
+      emit();
+      return true;
+    },
+
+    async confirmDeleteFailedChannel() {
+      if (!failureDialog || failureDialog.ownership !== 'user' || !failureDialog.confirmingDelete) {
+        return { ok: false, reason: 'confirmation-required' };
+      }
+      const id = failureDialog.channelId;
+      const res = await store.removeUserChannel(id);
+      if (!res.ok) return res;
+      if (radioState.channelId === id) radioPlayer.stop();
+      if (videoState.channelId === id) videoPlayer.stop();
+      failureDialog = null;
+      await reloadFromStore();
+      return res;
     },
 
     async togglePin(id) {
@@ -307,7 +494,7 @@ export function createStreamsSession({
     },
 
     async movePinned(id, delta) {
-      const pinned = filterAndSortStreams(sources, { pinnedOnly: true }).map((r) => r.id);
+      const pinned = filterAndSortStreams(visibleStreamSources(sources, hiddenCatalog), { pinnedOnly: true }).map((r) => r.id);
       const idx = pinned.indexOf(id);
       const nextIdx = idx + delta;
       if (idx < 0 || nextIdx < 0 || nextIdx >= pinned.length) return;
@@ -321,6 +508,8 @@ export function createStreamsSession({
     playChannel(id) {
       const channel = sources.find((row) => row.id === id);
       if (!channel) return;
+      failureDialog = null;
+      activePlayChannel = channel;
       if (channel.mediaKind === 'RTSP' || /^rtsp:\/\//iu.test(channel.url)) {
         radioPlayer.stop();
         videoPlayer.stop();
@@ -343,6 +532,8 @@ export function createStreamsSession({
     },
 
     stopPlayback() {
+      failureDialog = null;
+      activePlayChannel = null;
       radioPlayer.stop();
       videoPlayer.stop();
     },
@@ -360,6 +551,7 @@ export function createStreamsSession({
     },
 
     retryRadio() {
+      failureDialog = null;
       radioPlayer.retry();
     },
 
@@ -368,17 +560,22 @@ export function createStreamsSession({
     },
 
     retryVideo() {
+      failureDialog = null;
       videoPlayer.retry();
     },
 
     playAdjacentVideo(delta) {
-      const videos = filterAndSortStreams(sources, filter).filter((row) => row.mediaKind === 'VIDEO');
+      const videos = filterAndSortStreams(visibleStreamSources(sources, hiddenCatalog), filter).filter((row) => row.mediaKind === 'VIDEO');
       if (videos.length === 0) return;
       const idx = videos.findIndex((row) => row.id === videoState.channelId);
       const next = idx < 0
         ? videos[0]
         : videos[(idx + delta + videos.length) % videos.length];
-      if (next) videoPlayer.play(next);
+      if (next) {
+        failureDialog = null;
+        activePlayChannel = next;
+        videoPlayer.play(next);
+      }
     },
 
     selectVideoQuality(height) {

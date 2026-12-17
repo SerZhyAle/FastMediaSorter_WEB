@@ -63,6 +63,7 @@ export function createPlayerPane({
   const isRemote = Boolean(entry.remoteUrl);
   const video = element('video', {
     class: 'viewer-video',
+    dir: 'ltr',
     playsinline: true,
     preload: 'metadata',
     src: isMidi ? null : (entry.remoteUrl || url),
@@ -643,11 +644,11 @@ export function createPlayerPane({
   const playButton = button('playPause', strings.play, runners.playPause);
   const backButton = button('seekBack10', strings.seekBack, runners.seekBack10);
   const forwardButton = button('seekForward10', strings.seekForward, runners.seekForward10);
-  const seek = element('input', { type: 'range', id: 'player-seek', class: 'player-range', min: '0', max: '0', step: 'any', value: '0' });
+  const seek = element('input', { type: 'range', id: 'player-seek', class: 'player-range', dir: 'ltr', min: '0', max: '0', step: 'any', value: '0' });
   seek.addEventListener('input', () => control.seekTo(Number(seek.value)));
   seek.addEventListener('pointerdown', () => { dragging = true; });
   for (const type of ['pointerup', 'pointercancel', 'change']) seek.addEventListener(type, () => { dragging = false; });
-  const time = element('span', { class: 'player-time', 'aria-hidden': 'true' });
+  const time = element('span', { class: 'player-time', dir: 'ltr', 'aria-hidden': 'true' });
   const slowerButton = button('slower', strings.slower, runners.slower);
   const speedButton = button('normalSpeed', '1x', runners.normalSpeed);
   const fasterButton = button('faster', strings.faster, runners.faster);
@@ -765,9 +766,9 @@ export function createPlayerPane({
   }
   const frameGroup = element('div', { class: 'command-row player-group' }, [frameBackSlot, frameForwardButton, saveFrameButton, copyFrameButton]);
   const loopButton = button('abLoop', strings.loopStart, runners.abLoop);
-  const loopLine = element('span', { class: 'player-loop', hidden: true });
+  const loopLine = element('span', { class: 'player-loop', dir: 'ltr', hidden: true });
   const muteButton = button('mute', strings.mute, runners.mute);
-  const volume = element('input', { type: 'range', id: 'player-volume', class: 'player-range player-volume', min: '0', max: '1', step: '0.05' });
+  const volume = element('input', { type: 'range', id: 'player-volume', class: 'player-range player-volume', dir: 'ltr', min: '0', max: '1', step: '0.05' });
   volume.addEventListener('input', () => control.setVolume(volume.value));
 
   const audioTrackBtn = button('audioTrack', strings.audioTrack, runners.cycleAudioTrack);

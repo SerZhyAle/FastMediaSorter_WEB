@@ -1,6 +1,8 @@
 // EN/RU/UK dictionaries for Secure containers (.fd-sec, F113-F114) and local source PIN (F115).
 // Verified by tools/locale-parity.py. House style: `..` and plain `-`, Russian `ё`.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     openSecureButton: 'Open .fd-sec',
@@ -251,5 +253,5 @@ const dictionaries = Object.freeze({
 });
 
 export function getSecureStrings(language) {
-  return dictionaries[language] ?? dictionaries.en;
+  return getLoadedDomainStrings('secure', language, dictionaries);
 }

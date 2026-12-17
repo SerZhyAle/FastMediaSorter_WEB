@@ -101,7 +101,7 @@ export function createNotesView({
   const disclosure = element('p', { class: 'editor-note-banner', text: es.notesPrivateDisclosure });
   const statusLine = element('p', { class: 'editor-note-banner', role: 'status', hidden: true });
   const confirmHost = element('div', { class: 'notes-confirm-host' });
-  const listNode = element('ul', { class: 'notes-list', 'aria-label': es.notesTitle });
+  const listNode = element('ul', { class: 'notes-list uk-list-frame', 'aria-label': es.notesTitle });
   const editorHost = element('div', { class: 'notes-editor-host' });
 
   const root = element('div', { class: 'notes-surface' }, [

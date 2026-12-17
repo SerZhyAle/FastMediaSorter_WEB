@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -5,6 +6,9 @@ import path from 'node:path';
 
 const vaultService = 'FastMediaSorterWebAgent';
 const vaultAccount = 'default';
+const defaultLockWaitMs = 5000;
+const defaultLockPollMs = 50;
+const defaultStaleGraceMs = 2000;
 
 function windowsVaultPath() {
   const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -53,10 +57,197 @@ function dpapiUnprotect(ciphertextBase64) {
   return runPowerShell(script, ciphertextBase64);
 }
 
+function defaultIsPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function tryRemoveStaleLock(lockPath, { staleGraceMs, isPidAlive, now }) {
+  let raw;
+  try {
+    raw = fs.readFileSync(lockPath, 'utf8');
+  } catch (error) {
+    return error?.code === 'ENOENT';
+  }
+
+  let parsed = null;
+  if (raw.trim()) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (parsed && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+    if (isPidAlive(parsed.pid)) return false;
+    try {
+      fs.unlinkSync(lockPath);
+      return true;
+    } catch (error) {
+      return error?.code === 'ENOENT';
+    }
+  }
+
+  let stat;
+  try {
+    stat = fs.statSync(lockPath);
+  } catch (error) {
+    return error?.code === 'ENOENT';
+  }
+  if (now() - stat.mtimeMs < staleGraceMs) return false;
+  try {
+    fs.unlinkSync(lockPath);
+    return true;
+  } catch (error) {
+    return error?.code === 'ENOENT';
+  }
+}
+
+// Resolves the per-vault lock path beside the OS vault file (or in a user state/runtime folder on
+// platforms where credentials live in Keychain/Secret Service).
+export function defaultVaultLockPath({ platform = process.platform, winPath = windowsVaultPath() } = {}) {
+  if (platform === 'win32') return `${winPath}.lock`;
+  if (platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', vaultService, 'vault.lock');
+  }
+  const base = process.env.XDG_RUNTIME_DIR || process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
+  return path.join(base, vaultService, 'vault.lock');
+}
+
+// Cross-process exclusive lock file beside the vault so parallel agent-client processes share one
+// stream turn by turn instead of kicking each other off the server.
+export function createFileVaultLock(
+  lockPath,
+  {
+    staleGraceMs = defaultStaleGraceMs,
+    isPidAlive = defaultIsPidAlive,
+    now = () => Date.now(),
+  } = {},
+) {
+  return Object.freeze({
+    path: lockPath,
+    async acquire({ waitMs = defaultLockWaitMs, pollMs = defaultLockPollMs } = {}) {
+      const deadline = now() + Math.max(0, waitMs);
+      const interval = Math.max(1, pollMs);
+      fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+      let enoentRetries = 0;
+
+      while (true) {
+        const token = crypto.randomBytes(8).toString('hex');
+        try {
+          const fd = fs.openSync(lockPath, 'wx');
+          try {
+            const payload = JSON.stringify({ pid: process.pid, token, startedAt: now() });
+            fs.writeSync(fd, Buffer.from(payload, 'utf8'));
+          } catch (writeError) {
+            try {
+              fs.unlinkSync(lockPath);
+            } catch {
+              // Best-effort cleanup of a partial lock file before rethrowing.
+            }
+            throw writeError;
+          } finally {
+            fs.closeSync(fd);
+          }
+          let released = false;
+          return () => {
+            if (released) return;
+            released = true;
+            let matchesToken = true;
+            try {
+              const currentRaw = fs.readFileSync(lockPath, 'utf8');
+              if (currentRaw.trim()) {
+                const current = JSON.parse(currentRaw);
+                if (current && current.token && current.token !== token) matchesToken = false;
+              }
+            } catch (error) {
+              if (error?.code === 'ENOENT') return;
+            }
+            if (!matchesToken) return;
+            try {
+              fs.unlinkSync(lockPath);
+            } catch {
+              // Ignore ENOENT or transient handle contention if another process cleaned up.
+            }
+          };
+        } catch (error) {
+          if (error?.code === 'ENOENT') {
+            enoentRetries += 1;
+            if (enoentRetries > 3) throw error;
+            fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+            continue;
+          }
+          if (error?.code !== 'EEXIST') throw error;
+        }
+
+        if (tryRemoveStaleLock(lockPath, { staleGraceMs, isPidAlive, now })) continue;
+        const remaining = deadline - now();
+        if (remaining <= 0) return null;
+        await sleep(Math.min(interval, remaining));
+      }
+    },
+  });
+}
+
+// In-memory exclusive vault lock for deterministic single-process tests without filesystem I/O.
+export function createMemoryVaultLock() {
+  let held = false;
+  const waiters = [];
+
+  function makeRelease() {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = waiters.shift();
+      if (next) {
+        clearTimeout(next.timer);
+        next.resolve(makeRelease());
+      } else {
+        held = false;
+      }
+    };
+  }
+
+  return Object.freeze({
+    path: null,
+    async acquire({ waitMs = defaultLockWaitMs } = {}) {
+      if (!held) {
+        held = true;
+        return makeRelease();
+      }
+      if (waitMs <= 0) return null;
+      return new Promise((resolve) => {
+        const entry = { resolve, timer: null };
+        entry.timer = setTimeout(() => {
+          const idx = waiters.indexOf(entry);
+          if (idx >= 0) waiters.splice(idx, 1);
+          resolve(null);
+        }, waitMs);
+        waiters.push(entry);
+      });
+    },
+  });
+}
+
 // OS-native user secret store (DPAPI CurrentUser on Windows, Keychain on macOS, Secret Service on
 // Linux). Never writes unencrypted credentials or keys to disk or the current working directory.
-export function createOsVault({ platform = process.platform, winPath = windowsVaultPath() } = {}) {
+export function createOsVault({ platform = process.platform, winPath = windowsVaultPath(), lockPath } = {}) {
+  const resolvedLockPath = lockPath || defaultVaultLockPath({ platform, winPath });
+  const lock = createFileVaultLock(resolvedLockPath);
   return Object.freeze({
+    lockPath: resolvedLockPath,
+    lock,
     async load() {
       if (platform === 'win32') {
         if (!fs.existsSync(winPath)) return null;
@@ -135,9 +326,12 @@ export function createOsVault({ platform = process.platform, winPath = windowsVa
 }
 
 // In-memory secret store for deterministic tests; writes nothing to disk.
-export function createMemoryVault(initial = null) {
+export function createMemoryVault(initial = null, { lockPath = '' } = {}) {
   let stored = initial ? structuredClone(initial) : null;
+  const lock = lockPath ? createFileVaultLock(lockPath) : createMemoryVaultLock();
   return Object.freeze({
+    lockPath: lockPath || null,
+    lock,
     async load() {
       return stored ? structuredClone(stored) : null;
     },

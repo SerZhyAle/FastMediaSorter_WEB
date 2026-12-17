@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web exchange ticket packet sender</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web exchange ticket packet sender</h1>
+  <p>
+    Verifies DEVICE-EXCHANGE 1.20/1.21/1.23/1.32 ticket-packet-v1 and tickets-v1.json vectors,
+    sealed box contexts, segment derivation, directory ticket-inbox role tracking, item HL/FC/GN/GQ/GS
+    rules, and browser sender session flow.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./ticket-channel.js"></script>
+</body>
+</html>

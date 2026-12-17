@@ -16,7 +16,9 @@ export function destinationsPanel({ sorter, strings, slots }) {
     const colorClass = `dest-color-${colorNum === 10 ? 0 : colorNum}`;
     return element('li', { class: 'destination-row', 'data-slot': slot }, [
       element('kbd', { class: `destination-key dest-swatch ${colorClass}`, title: label, text: slot }),
-      element('span', { class: handle ? 'destination-folder' : 'destination-folder is-unset', text: handle ? handle.name : strings.destinationNotSet }),
+      handle
+        ? element('bdi', { class: 'destination-folder', dir: 'ltr', text: handle.name })
+        : element('span', { class: 'destination-folder is-unset', text: strings.destinationNotSet }),
       element('div', { class: 'command-row destination-actions', role: 'group', 'aria-label': label }, [
         commandButton({ id: `destination.choose.${slot}`, label: strings.chooseDestination, onActivate: () => sorter.choose(slot) }),
         sorter.cycleSlotColor ? commandButton({

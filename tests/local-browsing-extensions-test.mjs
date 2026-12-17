@@ -26,6 +26,7 @@ import {
   getBarMode,
   getBarsAxis,
   getEdgeIndex,
+  getFrameMode,
   getHaloAlphaRow,
   getHaloDurationMs,
   getHaloEase,
@@ -277,6 +278,14 @@ await check('F053 bars imageRect, edgeIndex, steppedIndices, modes, smoothRadius
     assertClose(getEdgeSpread(row.samples), row.spread);
     assert.equal(getBarMode(row.samples), row.mode);
     assert.deepEqual(getTrimmedMeanColor(row.samples), row.uniformColor);
+  }
+  assert.ok(Array.isArray(vectors.bars.frameModes) && vectors.bars.frameModes.length > 0, 'bars.frameModes present');
+  for (const row of vectors.bars.frameModes) {
+    const nearMode = getBarMode(row.near);
+    const farMode = getBarMode(row.far);
+    assert.equal(nearMode, row.nearMode, `frameModes nearMode (${row.name})`);
+    assert.equal(farMode, row.farMode, `frameModes farMode (${row.name})`);
+    assert.equal(getFrameMode(nearMode, farMode), row.frameMode, `frameModes frameMode (${row.name})`);
   }
   for (const row of vectors.bars.smoothRadius) {
     assert.equal(getSmoothRadius(row.count), row.radius);

@@ -47,7 +47,7 @@ export function settingsSearchBar({ query = '', strings, settingsStrings, capabi
   const input = element('input', {
     id: inputId,
     type: 'search',
-    class: 'settings-search-input',
+    class: 'settings-search-input uk-input',
     value: query,
     placeholder: settingsStrings.searchSettingsPlaceholder,
     'aria-describedby': statusId,
@@ -102,7 +102,7 @@ export function settingsSearchBar({ query = '', strings, settingsStrings, capabi
 
   return element('section', {
     id: 'settings-search',
-    class: 'settings-search',
+    class: 'settings-search uk-nav-search',
     'aria-label': settingsStrings.searchSettingsLabel,
   }, [
     element('div', { class: 'settings-search-row' }, [

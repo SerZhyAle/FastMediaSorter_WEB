@@ -1,9 +1,10 @@
 import { classify, isExcluded } from './media-kind.js';
+import { entrySignature, matchesMetaFilters } from './metadata-filter.js';
 
 // Folder listing rules of MEDIA-VIEWER section 1 rule 1 and the navigation arithmetic of rule 2
-// and VIEWER-KEYBOARD. Pure functions: the caller owns the state.
+// and VIEWER-KEYBOARD, plus shuffle and manual ordering (FMSWEB-0150). Pure functions: the caller owns the state.
 
-export const sortKeys = Object.freeze(['name', 'date', 'size']);
+export const sortKeys = Object.freeze(['name', 'date', 'size', 'shuffle', 'manual']);
 export const kindGroups = Object.freeze(['image', 'video', 'audio', 'other']);
 
 export function kindGroup(category) {
@@ -28,20 +29,93 @@ function comparator(sortKey, collator) {
   return byName;
 }
 
+function orderIndexMap(names) {
+  const map = new Map();
+  if (!Array.isArray(names)) return map;
+  names.forEach((name, idx) => {
+    if (typeof name === 'string' && !map.has(name)) map.set(name, idx);
+  });
+  return map;
+}
+
+export function shuffleNames(names, random = Math.random, previousOrder = null) {
+  const copy = [...names];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.min(i, Math.floor(random() * (i + 1)));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  if (copy.length >= 2 && Array.isArray(previousOrder) && previousOrder.length === copy.length
+    && copy.every((name, idx) => name === previousOrder[idx])) {
+    [copy[0], copy[1]] = [copy[1], copy[0]];
+  }
+  return copy;
+}
+
+export function moveNameByDelta(allNames, visibleNames, targetName, delta) {
+  if (!Array.isArray(visibleNames) || visibleNames.length < 2) return [...allNames];
+  const visibleIdx = visibleNames.indexOf(targetName);
+  if (visibleIdx < 0) return [...allNames];
+  const neighborIdx = visibleIdx + (delta < 0 ? -1 : 1);
+  if (neighborIdx < 0 || neighborIdx >= visibleNames.length) return [...allNames];
+  const neighborName = visibleNames[neighborIdx];
+  const next = [...allNames];
+  if (!next.includes(targetName)) next.push(targetName);
+  if (!next.includes(neighborName)) next.push(neighborName);
+  const a = next.indexOf(targetName);
+  const b = next.indexOf(neighborName);
+  [next[a], next[b]] = [next[b], next[a]];
+  return next;
+}
+
+export function reorderNameRelative(allNames, sourceName, targetName, position = 'before') {
+  if (!sourceName || !targetName || sourceName === targetName) return [...allNames];
+  const next = allNames.filter((name) => name !== sourceName);
+  if (!next.includes(targetName)) next.push(targetName);
+  const targetIdx = next.indexOf(targetName);
+  const insertAt = position === 'after' ? targetIdx + 1 : targetIdx;
+  next.splice(insertAt, 0, sourceName);
+  return next;
+}
+
 // Folders precede files and are always in name order (a picked folder has no reliable folder
 // date or size); files follow the chosen key. Array sort is stable, so equal keys keep scan order.
-export function arrange(entries, { sortKey = 'name', descending = false, filter = '', kinds = ['image', 'video', 'audio'], locale = 'en' } = {}) {
+export function arrange(entries, {
+  sortKey = 'name',
+  descending = false,
+  filter = '',
+  kinds = ['image', 'video', 'audio'],
+  locale = 'en',
+  favourites = null,
+  favouritesOnly = false,
+  metaFilters = null,
+  metaCache = null,
+  shuffleOrder = null,
+  manualOrder = null,
+} = {}) {
   const collator = new Intl.Collator(locale, { sensitivity: 'base' });
   const needle = filter.trim().toLocaleLowerCase(locale);
   const wanted = new Set(kinds);
   const folders = entries.filter((entry) => entry.isFolder).sort(comparator('name', collator));
-  const compare = comparator(sortKeys.includes(sortKey) ? sortKey : 'name', collator);
-  const direction = descending ? -1 : 1;
-  const files = entries
+  const filtered = entries
     .filter((entry) => !entry.isFolder)
     .filter((entry) => wanted.has(kindGroup(entry.category)))
     .filter((entry) => needle === '' || entry.name.toLocaleLowerCase(locale).includes(needle))
-    .sort((a, b) => direction * compare(a, b) || a.order - b.order);
+    .filter((entry) => !favouritesOnly || Boolean(favourites?.has(entry.name)))
+    .filter((entry) => !metaFilters || matchesMetaFilters(entry, metaFilters, metaCache?.get(entrySignature(entry)) ?? null));
+
+  let files;
+  if (sortKey === 'shuffle' || sortKey === 'manual') {
+    const rankMap = orderIndexMap(sortKey === 'shuffle' ? shuffleOrder : manualOrder);
+    files = [...filtered].sort((a, b) => {
+      const ra = rankMap.get(a.name) ?? Number.MAX_SAFE_INTEGER;
+      const rb = rankMap.get(b.name) ?? Number.MAX_SAFE_INTEGER;
+      return (ra - rb) || (a.order - b.order);
+    });
+  } else {
+    const compare = comparator(sortKeys.includes(sortKey) ? sortKey : 'name', collator);
+    const direction = descending ? -1 : 1;
+    files = [...filtered].sort((a, b) => direction * compare(a, b) || a.order - b.order);
+  }
   return { folders, files };
 }
 

@@ -306,9 +306,9 @@ export function createCaptureView({
     if (artifact.mime.startsWith('image/')) {
       previewNode = element('img', { class: 'capture-result-preview', src: previewUrl, alt: artifact.filename });
     } else if (artifact.complete && artifact.mime.startsWith('video/')) {
-      previewNode = element('video', { class: 'capture-result-preview', src: previewUrl, controls: true });
+      previewNode = element('video', { class: 'capture-result-preview', src: previewUrl, dir: 'ltr', controls: true });
     } else if (artifact.complete && artifact.mime.startsWith('audio/')) {
-      previewNode = element('audio', { controls: true, src: previewUrl });
+      previewNode = element('audio', { dir: 'ltr', controls: true, src: previewUrl });
     }
 
     const caps = snap.capabilities;

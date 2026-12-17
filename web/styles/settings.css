@@ -120,12 +120,10 @@
   color: var(--text-primary);
   font-weight: 600;
 }
-.settings-warning-box {
-  padding: var(--gap) var(--padding-inline);
+.settings-warning-box.uk-notice {
+  align-items: flex-start;
   margin-block-end: var(--gap);
-  border: 1px solid var(--warning);
   border-radius: var(--radius);
-  background: var(--surface-alternate);
 }
 .settings-confirm-box {
   padding: var(--gap) var(--padding-inline);
@@ -172,6 +170,11 @@
   background: var(--surface-window);
   font-family: ui-monospace, monospace;
   font-size: 0.875rem;
+}
+.binding-chord.uk-keycaps {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .binding-actions {
   display: flex;

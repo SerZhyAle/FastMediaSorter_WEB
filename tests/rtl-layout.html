@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web RTL layout test (FMSWEB-0156)</title>
+  <link rel="stylesheet" href="../web/vendor/sza-uikit/tokens.css">
+  <link rel="stylesheet" href="../web/vendor/sza-uikit/glyphs.css">
+  <link rel="stylesheet" href="../web/vendor/sza-uikit/sza-uikit.css">
+  <link rel="stylesheet" href="../web/styles/palette.css">
+  <link rel="stylesheet" href="../web/styles/shell.css">
+  <link rel="stylesheet" href="../web/styles/settings.css">
+  <link rel="stylesheet" href="../web/styles/local.css">
+  <link rel="stylesheet" href="../web/styles/editor.css">
+  <link rel="stylesheet" href="../web/styles/account.css">
+  <link rel="stylesheet" href="../web/styles/admin.css">
+  <link rel="stylesheet" href="../web/styles/reader.css">
+  <style>
+    #page { inline-size: 1024px; block-size: 640px; border: 1px solid; }
+    #page-narrow { inline-size: 360px; block-size: 640px; border: 1px solid; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web RTL layout test</h1>
+  <p>
+    Checks full RTL layout mirroring, directional glyph mirroring, bidi isolation of LTR tokens,
+    LTR media seek bars, reader logical alignment, narrow drawer behavior, and live RTL surfaces.
+  </p>
+  <div id="components"></div>
+  <iframe id="page" title="Desktop RTL page under test"></iframe>
+  <iframe id="page-narrow" title="Narrow RTL page under test"></iframe>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script src="../web/vendor/sza-uikit/sza-uikit.js"></script>
+  <script type="module" src="./rtl-layout.js"></script>
+</body>
+</html>

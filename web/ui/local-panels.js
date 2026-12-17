@@ -1,7 +1,11 @@
+import { saveBytes } from '../data/file-download.js';
+import { log } from '../data/log.js';
+import { createZip } from '../data/zip-store.js';
+import { evaluateCompareSelection } from '../app/photo-compare.js';
 import { describeShareTargetCapability } from '../app/sharing.js';
 import { conflictModes, haloSpeeds, swipeActions, trashRetentionOptions } from '../app/local-settings.js';
 import { formatEta, formatSpeed } from '../app/transfer-progress.js';
-import { booleanRow, commandButton, element, glyph, markUnavailable, topicGroup } from './components.js';
+import { booleanRow, commandButton, dialogPanel, element, glyph, markUnavailable, topicGroup } from './components.js';
 
 // Helper panels and pure gesture geometry for the local surface: recent folders (row 49),
 // batch toolbar & rubber-band rect intersection (row 47), local options (rows 48, 50, 53, 54,
@@ -88,23 +92,47 @@ export function buildRecentPanel({ browser, strings, secureStrings = null, onNee
     ? element('p', { class: 'local-note', role: 'status', text: fill(strings.recentPickAgain, { folder: pendingResume.label, file: pendingResume.file }) })
     : null;
 
-  panel.append(
+  panel.append(...[
     element('div', { class: 'recent-header' }, [
       element('h3', { class: 'block-heading', text: strings.recentFolders }),
       clearBtn,
     ]),
     list,
     hint,
-  );
+  ].filter(Boolean));
   return panel;
+}
+
+export async function downloadFilesList(files, zipName = 'selected-files.zip') {
+  if (!files || files.length === 0) return { ok: false };
+  try {
+    if (files.length === 1) {
+      const file = files[0];
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      saveBytes(file.name, bytes, file.type || 'application/octet-stream');
+      return { ok: true, name: file.name };
+    }
+    const packed = [];
+    for (const file of files) {
+      packed.push({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) });
+    }
+    if (packed.length === 0) return { ok: false };
+    saveBytes(zipName, createZip(packed), 'application/zip');
+    return { ok: true, name: zipName };
+  } catch (error) {
+    log.warn(`batch download failed (${error && error.name})`);
+    return { ok: false };
+  }
 }
 
 export function buildBatchBar({
   browser,
   sorter,
   strings,
+  compareStrings = null,
   sharingStrings = null,
   slots,
+  onCompareSelected = null,
   onDownloadSelected,
   onSendSelected = null,
   onBatchRename,
@@ -162,12 +190,22 @@ export function buildBatchBar({
     rank: 'danger',
     onActivate: () => onPermDeleteSelected?.(browser.selectedEntries()),
   });
+  const compareCheck = evaluateCompareSelection(selected, selectedFolders);
+  let compareBtn = totalSelected > 0 && compareStrings ? commandButton({
+    id: 'local.batchCompare',
+    label: compareStrings.compareAction,
+    onActivate: () => onCompareSelected?.(selected, selectedFolders),
+  }) : null;
+  if (compareBtn && !compareCheck.canCompare) {
+    compareBtn = markUnavailable(compareBtn, compareStrings[compareCheck.reasonKey]);
+  }
 
   const reason = sorter.unavailableReason();
   const rowControls = element('div', { class: 'command-row batch-actions' }, [
     element('span', { class: 'batch-count', text: fill(strings.batchSelectedCount, { n: totalSelected }) }),
     commandButton({ id: 'local.batchSelectAll', label: strings.batchSelectAll, onActivate: () => browser.selectAll() }),
     commandButton({ id: 'local.batchClear', label: strings.batchClear, onActivate: () => browser.clearSelection() }),
+    compareBtn,
     slotSelect,
     moveBtn,
     copyBtn,
@@ -214,8 +252,11 @@ export function buildBatchBar({
   const skippedLine = b && !b.active && Array.isArray(b.skipped) && b.skipped.length > 0
     ? element('p', { class: 'local-note', text: fill(strings.batchSkippedNames, { names: b.skipped.slice(0, 10).join(', ') }) })
     : null;
+  const compareNotice = totalSelected > 0 && compareCheck.canCompare && compareCheck.warningKey && compareStrings
+    ? element('p', { class: 'local-note', role: 'status', text: compareStrings[compareCheck.warningKey] })
+    : null;
 
-  bar.append(rowControls, statusLine, skippedLine);
+  bar.append(...[rowControls, compareNotice, statusLine, skippedLine].filter(Boolean));
   return bar;
 }
 
@@ -414,14 +455,14 @@ export function buildConfirmDeleteDialog({ entryName, strings, onConfirm, onCanc
     rank: 'danger',
     onActivate: onConfirm,
   });
-  return element('section', {
-    class: 'confirm-dialog',
+  return dialogPanel({
+    className: 'confirm-dialog',
     role: 'alertdialog',
-    'aria-modal': 'true',
-    'aria-label': fill(strings.confirmDeleteTitle, { name: entryName }),
-  }, [
-    element('h3', { class: 'block-heading', text: fill(strings.confirmDeleteTitle, { name: entryName }) }),
-    element('p', { class: 'explanation', text: strings.confirmDeleteHint }),
-    element('div', { class: 'command-row' }, [cancelBtn, deleteBtn]),
-  ]);
+    ariaModal: 'true',
+    ariaLabel: fill(strings.confirmDeleteTitle, { name: entryName }),
+    title: fill(strings.confirmDeleteTitle, { name: entryName }),
+    width: 'narrow',
+    body: [element('p', { class: 'explanation', text: strings.confirmDeleteHint })],
+    answers: [cancelBtn, deleteBtn],
+  });
 }

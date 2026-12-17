@@ -19,6 +19,7 @@ import { searchSettings } from '../web/app/settings-search.js';
 import {
   BACKUP_FORMAT,
   BACKUP_PRODUCER,
+  BACKUP_REFUSAL_CODES,
   EXCLUDED_CATEGORIES,
   LEGACY_BACKUP_FORMAT,
   MAX_BACKUP_BYTES,
@@ -31,6 +32,8 @@ import {
   resetAllSettings,
   restoreRecoverySnapshot,
 } from '../web/app/settings-backup.js';
+import { createSettingsActions, formatBackupRefusalMessage } from '../web/app/settings-actions.js';
+import { log } from '../web/data/log.js';
 import { CANONICAL_EXCLUDED_CATEGORIES, SHARED_KEY_REGISTRY } from '../web/app/settings-backup-registry.js';
 import {
   checkChordPolicy,
@@ -374,6 +377,97 @@ await check('F141 legacy fms-web-settings-backup adapter and verified recovery r
   assert.equal(restored.ok, true);
   assert.equal(goodStore.readValue('preferences', {}).language, 'ru');
   assert.equal(goodStore.readValue('preferences', {}).size, 1.5);
+});
+
+await check('FMSWEB-0154 every settings reader refusal code maps to a plain-word sentence in EN/RU/UK with no code in UI and code in log only', async () => {
+  const readerSource = await fs.readFile(path.join(rootDir, 'web/app/settings-backup.js'), 'utf8');
+  const sourceCodes = new Set();
+  for (const m of readerSource.matchAll(/return\s*\{\s*ok:\s*false,\s*reason:\s*(?:'([^']+)'|`([^`$]+):\$\{[^}]+\}`)\s*\}/g)) {
+    sourceCodes.add(m[1] ?? m[2]);
+  }
+  assert.deepEqual([...sourceCodes].sort(), [...BACKUP_REFUSAL_CODES].sort());
+
+  const expectedSuffix = {
+    en: 'No settings were changed.',
+    ru: 'Настройки не изменены.',
+    uk: 'Налаштування не змінено.',
+  };
+  const allCodes = [
+    ...BACKUP_REFUSAL_CODES,
+    'duplicate-key:ui.theme',
+    'invalid-type:slideshow.intervalSec',
+    'read-failed',
+    'unexpected-future-code',
+  ];
+
+  for (const lang of ['en', 'ru', 'uk']) {
+    for (const code of allCodes) {
+      const baseCode = code.includes(':') ? code.slice(0, code.indexOf(':')) : code;
+      const msg = formatBackupRefusalMessage(code, lang);
+      assert.ok(msg.length > 0, `${lang}:${code} must be non-empty`);
+      assert.ok(msg.endsWith(expectedSuffix[lang]), `${lang}:${code} must end with unchanged notice`);
+      assert.equal(msg.includes('('), false, `${lang}:${code} must not contain brackets`);
+      assert.equal(msg.includes(')'), false, `${lang}:${code} must not contain brackets`);
+      assert.equal(msg.includes(code), false, `${lang}:${code} must not leak raw code`);
+      assert.equal(msg.includes(baseCode), false, `${lang}:${code} must not leak base code`);
+      assert.equal(msg.includes('ui.theme'), false, `${lang}:${code} must not leak setting key`);
+      assert.equal(msg.includes('slideshow.intervalSec'), false, `${lang}:${code} must not leak setting key`);
+      assert.equal(/\b[a-z]+-[a-z-]+\b/.test(msg), false, `${lang}:${code} must not contain kebab-case code: ${msg}`);
+    }
+  }
+
+  let uiState = { mode: 'merge', parsed: null, preview: null, fileName: '', statusMessage: '' };
+  let renderCount = 0;
+  const actions = createSettingsActions({
+    pointerOnly: false,
+    getLanguage: () => 'ru',
+    getBackupUiState: () => uiState,
+    setBackupUiState: (next) => { uiState = next; },
+    getStorageSettings: () => ({}),
+    setStorageSettings: () => {},
+    getStorageRuntime: () => ({}),
+    setStorageRuntime: () => {},
+    activeCacheOps: () => new Set(),
+    refreshStorageStats: async () => {},
+    reloadSettingsFromStore: () => {},
+    render: () => { renderCount += 1; },
+  });
+
+  const badFiles = [
+    { name: 'secret-name-big.json', expectedCode: 'oversized-input', bytes: Buffer.alloc(MAX_BACKUP_BYTES + 1, ' ') },
+    { name: 'secret-name-dup.json', expectedCode: 'duplicate-key:ui.theme', text: '{"format":"sza-settings-backup","version":{"major":1,"minor":0},"producer":"fms-web","settings":{"ui.theme":"dark","ui.theme":"light"}}' },
+    { name: 'secret-name-bad.json', expectedCode: 'malformed-json', text: '{bad' },
+    { name: 'secret-name-deep.json', expectedCode: 'max-depth-exceeded', text: '{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":{"i":1}}}}}}}}}' },
+    { name: 'secret-name-major.json', expectedCode: 'unsupported-major-version', text: '{"format":"sza-settings-backup","version":{"major":2,"minor":0},"producer":"fms-web","settings":{}}' },
+    { name: 'secret-name-type.json', expectedCode: 'invalid-type:slideshow.intervalSec', text: '{"format":"sza-settings-backup","version":{"major":1,"minor":0},"producer":"fms-web","settings":{"slideshow.intervalSec":"fast"}}' },
+    { name: 'secret-name-empty.json', expectedCode: 'empty-input', text: '   ' },
+    { name: 'secret-name-unreadable.json', expectedCode: 'read-failed', throwRead: true },
+  ];
+
+  const origWarn = console.warn;
+  console.warn = () => {};
+  try {
+    for (const item of badFiles) {
+      const beforeLines = log.recent().lines.length;
+      const fakeFile = item.throwRead
+        ? { name: item.name, async arrayBuffer() { throw new Error('disk error'); } }
+        : item.bytes
+          ? { name: item.name, async arrayBuffer() { return item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength); } }
+          : { name: item.name, async text() { return item.text; } };
+      await actions.readBackupFile(fakeFile);
+      assert.equal(uiState.parsed, null);
+      assert.equal(uiState.preview, null);
+      assert.ok(uiState.statusMessage.endsWith('Настройки не изменены.'));
+      assert.equal(uiState.statusMessage.includes(item.expectedCode), false);
+      assert.equal(/\b[a-z]+-[a-z-]+\b/.test(uiState.statusMessage), false);
+      const newLines = log.recent().lines.slice(beforeLines);
+      assert.ok(newLines.some((line) => line.includes(item.expectedCode)), `log must contain ${item.expectedCode}`);
+      assert.equal(newLines.some((line) => line.includes(item.name)), false, 'log must not contain user file name');
+    }
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.equal(renderCount, badFiles.length);
 });
 
 await check('F142 INPUT-CHORD parsing, refusal rules, conflict registry with disabled bindings, and viewerCommand overrides', () => {

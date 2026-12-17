@@ -3,6 +3,7 @@ import { canPlay } from '../data/broadcast/media-sink.js';
 import { groupKeyLength } from '../data/broadcast/relay-records.js';
 import { fromBase64Url } from '../data/e2e/bytes.js';
 import { log } from '../data/log.js';
+import { createQrReader } from '../data/qr-decoder.js';
 import { authorityOf, readBroadcast } from './broadcast-endpoint.js';
 
 // Broadcasts brought in from outside the directory (feature matrix row 24; LIVE-BROADCAST section 4, items
@@ -64,6 +65,8 @@ export function createBroadcastImport({
   account,
   pageHost = '',
   scope = globalThis,
+  qrReader = null,
+  localDecoder = undefined,
   canPlayKind = (kind) => canPlay(kind, scope),
   now = () => Date.now(),
   onChange = () => {},
@@ -71,7 +74,7 @@ export function createBroadcastImport({
   const state = { entries: [], last: null };
   // entry id -> { entry, record, groupKeys }; groupKeys is null for an entry listed only (another server).
   const kept = new Map();
-  let detector = null;
+  const reader = qrReader ?? createQrReader({ scope, ...(localDecoder !== undefined ? { loadDecoder: localDecoder } : {}) });
 
   function publish() {
     state.entries = [...kept.values()].map((item) => item.entry);
@@ -155,33 +158,43 @@ export function createBroadcastImport({
   }
 
   async function scanSupport() {
-    const Detector = scope.BarcodeDetector;
-    if (typeof Detector !== 'function') return { available: false, reason: 'no-barcode-detector' };
-    try {
-      const formats = typeof Detector.getSupportedFormats === 'function' ? await Detector.getSupportedFormats() : [];
-      return Array.isArray(formats) && formats.includes('qr_code') ? { available: true, reason: null } : { available: false, reason: 'no-barcode-detector' };
-    } catch (error) {
-      log.info(`barcode formats unknown (${error && error.name})`);
-      return { available: false, reason: 'no-barcode-detector' };
-    }
+    const support = await reader.support();
+    return { available: support.available, reason: support.reason };
+  }
+
+  function pickBroadcastCandidate(values) {
+    const list = Array.isArray(values) ? values.filter((value) => typeof value === 'string') : [];
+    if (list.length === 0) return null;
+    return list.find((value) => {
+      const trimmed = value.trim();
+      return trimmed.startsWith(barcodePrefix) || isLink(trimmed) || trimmed.startsWith('{');
+    }) ?? list[0];
+  }
+
+  // Validates scanned QR payloads without disturbing state.last when a camera sees an unrelated code.
+  async function scanValues(values) {
+    const candidate = pickBroadcastCandidate(values);
+    if (!candidate) return { ok: false, reason: 'no-code' };
+    const trimmed = candidate.trim();
+    const parsed = isLink(trimmed) ? await readLink(trimmed) : await readDescriptorText(trimmed);
+    if (!parsed.ok) return { ok: false, reason: parsed.reason === 'too-large' ? 'too-large' : 'not-a-broadcast' };
+    return importText(trimmed, 'scan');
   }
 
   // One image or video frame. 'no-code' means keep scanning; the list and status change only on a code.
   async function scanFrame(source) {
-    const support = await scanSupport();
-    if (!support.available) return { ok: false, reason: support.reason };
-    let codes;
-    try {
-      detector ??= new scope.BarcodeDetector({ formats: ['qr_code'] });
-      codes = await detector.detect(source);
-    } catch (error) {
-      log.info(`barcode scan failed (${error && error.name})`);
-      return { ok: false, reason: 'scan-failed' };
-    }
-    const values = (Array.isArray(codes) ? codes : []).map((code) => code?.rawValue).filter((value) => typeof value === 'string');
-    if (values.length === 0) return { ok: false, reason: 'no-code' };
-    const text = values.find((value) => value.trim().startsWith(barcodePrefix) || isLink(value.trim())) ?? values[0];
+    const decoded = await reader.decodeSource(source, { multiPass: false });
+    if (!decoded.ok) return { ok: false, reason: decoded.reason };
+    const text = pickBroadcastCandidate(decoded.values);
+    if (!text) return { ok: false, reason: 'no-code' };
     return importText(text, 'scan');
+  }
+
+  // One saved picture or screenshot file containing a QR code.
+  async function scanFile(file) {
+    const decoded = await reader.decodeFile(file);
+    if (!decoded.ok) return { ok: false, reason: decoded.reason };
+    return scanValues(decoded.values);
   }
 
   function itemOf(entry) {
@@ -219,6 +232,8 @@ export function createBroadcastImport({
     importFile,
     scanSupport,
     scanFrame,
+    scanFile,
+    scanValues,
     availability,
     play,
     remove(entry) {

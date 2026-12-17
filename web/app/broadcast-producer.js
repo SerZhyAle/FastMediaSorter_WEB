@@ -6,6 +6,7 @@ import {
   contentTypes,
   createEncoderPipeline as encoderPipeline,
   encoderSupport as encoderGaps,
+  keyframeHintMinIntervalMs,
   keyframeIntervalMs,
   openCapture as captureMedia,
   sourceModes,
@@ -107,6 +108,7 @@ export function createBroadcastProducer({
 }) {
   const startTimer = timers.start ?? ((run, ms) => setTimeout(run, ms));
   const stopTimer = timers.stop ?? ((timer) => clearTimeout(timer));
+  const clockNow = timers.now ?? (() => Date.now());
   const state = idleValues();
   let current = null;
 
@@ -317,6 +319,7 @@ export function createBroadcastProducer({
       announced: false,
       accepted: false,
       lost: false,
+      lastKeyframeHintMs: -Infinity,
       failure: null,
       capture: null,
       pipeline: null,
@@ -356,7 +359,9 @@ export function createBroadcastProducer({
       return fail(run, 'record');
     }
     if (run !== current) return { ok: false, reason: run.failure ?? 'cancelled' };
-    const answer = await account.request(broadcastStartEnvelope({ broadcast: made.record, verifiers: made.verifiers }), 'broadcast-started');
+    const startMembers = { broadcast: made.record, verifiers: made.verifiers };
+    if (mode !== 'AUDIO_ONLY') startMembers.keyframeHint = true;
+    const answer = await account.request(broadcastStartEnvelope(startMembers), 'broadcast-started');
     if (run !== current) {
       if (answer?.kind === 'answer') account.post(broadcastEndEnvelope({ broadcastId: run.broadcastId }));
       return { ok: false, reason: run.failure ?? 'cancelled' };
@@ -481,6 +486,20 @@ export function createBroadcastProducer({
     });
   }
 
+  // LIVE-BROADCAST 1.11 item AC / DEVICE-EXCHANGE 1.34 item HR: best-effort keyframe hint from relay.
+  function message(frame) {
+    const run = current;
+    if (!frame || frame.type !== 'broadcast-keyframe-hint' || !run || run.state !== 'live' || !run.accepted || run.mode === 'AUDIO_ONLY') {
+      return false;
+    }
+    if (typeof frame.broadcastId !== 'string' || frame.broadcastId !== run.broadcastId) return false;
+    if (typeof run.pipeline?.requestKeyframe !== 'function') return false;
+    const nowMs = clockNow();
+    if (nowMs - run.lastKeyframeHintMs < keyframeHintMinIntervalMs) return false;
+    run.lastKeyframeHintMs = nowMs;
+    return Boolean(run.pipeline.requestKeyframe());
+  }
+
   return Object.freeze({
     state,
     availability,
@@ -491,6 +510,7 @@ export function createBroadcastProducer({
     updateRecipients,
     outwardDescriptor,
     handOff,
+    message,
     // The link password the person passes on with the link; null with no password.
     linkPassword() {
       return current?.linkPassword ?? null;

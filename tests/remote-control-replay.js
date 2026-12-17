@@ -18,7 +18,7 @@ import {
 } from '../web/app/remote-control-session.js';
 import { fakeSocketClass } from './account-replay.js';
 
-export const replayChecks = 12;
+export const replayChecks = 16;
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -585,5 +585,198 @@ export async function runReplay(check) {
     assertEqual(session.state.history[1].verb, 'first', 'older request is second in C3 history');
     session.offline();
     await Promise.all([pFirst, pSecond]);
+  });
+
+  await check('remote-control-session: gates commands --lang on target manifest and caches by (deviceId, cliVersion, lang)', async () => {
+    const ctrl = await makeDevice('ctrl-lang');
+    const tgt = await makeDevice('tgt-lang');
+    const dir = makeDirectoryFor(ctrl, [
+      { deviceId: tgt.deviceId, deviceName: 'Target', product: 'fms-windows', presence: 'online', capabilities: ['e2e-v1', 'command-v1'], e2eKey: tgt.e2eKey },
+    ]);
+    const posted = [];
+    const session = createRemoteControlSession({
+      account: makeFakeControl({ selfDevice: ctrl, posted }),
+      directory: dir,
+      readLastDevice: () => null,
+      writeLastDevice: () => {},
+    });
+    session.online();
+
+    async function answerWith(index, data) {
+      const sent = await waitPosted(posted, index);
+      const opened = await openBox({
+        box: sent.box,
+        context: boxContext.command(sent.requestId),
+        self: tgt.self,
+        trusts: (id, key) => id === ctrl.deviceId && toBase64Url(key) === ctrl.kem,
+      });
+      const { box } = await sealBox({
+        payload: { v: 1, status: 'done', exit: 0, data, truncated: false },
+        context: boxContext.commandResult(sent.requestId),
+        sender: tgt.self,
+        recipients: [{ deviceId: ctrl.deviceId, publicKey: ctrl.self.publicKey }],
+      });
+      await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: sent.requestId, box });
+      return opened.payload;
+    }
+
+    try {
+      const pNoLang = session.loadCommands(tgt.deviceId, { lang: 'uk' });
+      const req1 = await answerWith(1, {
+        cliVersion: '2.0',
+        commands: [{ name: 'commands', args: [], remote: { confirm: 'grant' } }],
+      });
+      const resNoLang = await pNoLang;
+      assertEqual(req1.verb, 'commands', 'first call queries commands');
+      assertEqual(Object.keys(req1.args).length, 0, 'no --lang sent before probing');
+      assertEqual(posted.length, 1, 'does not send --lang when target omits lang arg');
+      assertEqual(resNoLang.cached, false, 'uncached first load');
+
+      const resNoLangHit = await session.loadCommands(tgt.deviceId, { lang: 'ru' });
+      assertEqual(resNoLangHit.cached, true, 'cached when target lacks lang arg');
+      assertEqual(posted.length, 1, 'no extra frame when target lacks lang arg');
+
+      const pWithLang = session.loadCommands(tgt.deviceId, { force: true, lang: 'uk' });
+      await answerWith(2, {
+        cliVersion: '2.0',
+        commands: [{ name: 'commands', args: [{ name: 'lang', kind: 'string' }], remote: { confirm: 'grant' } }],
+      });
+      const reqLangUk = await answerWith(3, {
+        cliVersion: '2.0',
+        commands: [
+          { name: 'commands', args: [{ name: 'lang', kind: 'string' }], remote: { confirm: 'grant' } },
+          { name: 'custom', summary: 'UK summary', risk: 'safe', args: [], remote: { confirm: 'grant', title: 'UK title' } },
+        ],
+      });
+      const resUk = await pWithLang;
+      assertEqual(reqLangUk.args.lang, 'uk', 'sends commands --lang uk once lang arg is seen');
+      assertEqual(resUk.lang, 'uk', 'records cached language uk');
+
+      const resUkHit = await session.loadCommands(tgt.deviceId, { lang: 'uk' });
+      assertEqual(resUkHit.cached, true, 'cache hits for same (deviceId, cliVersion, lang)');
+      assertEqual(posted.length, 3, 'no extra wire call on uk cache hit');
+
+      const pRu = session.loadCommands(tgt.deviceId, { lang: 'ru' });
+      const reqLangRu = await answerWith(4, {
+        cliVersion: '2.0',
+        commands: [
+          { name: 'commands', args: [{ name: 'lang', kind: 'string' }], remote: { confirm: 'grant' } },
+          { name: 'custom', summary: 'RU summary', risk: 'safe', args: [], remote: { confirm: 'grant', title: 'RU title' } },
+        ],
+      });
+      const resRu = await pRu;
+      assertEqual(reqLangRu.args.lang, 'ru', 'language change triggers commands --lang ru');
+      assertEqual(resRu.lang, 'ru', 'records cached language ru');
+    } finally {
+      session.offline();
+    }
+  });
+
+  await check('remote-control-session: queryStateLine asks status, exchange status, device status and omits refused parts', async () => {
+    const ctrl = await makeDevice('ctrl-state');
+    const tgt = await makeDevice('tgt-state');
+    const dir = makeDirectoryFor(ctrl, [
+      { deviceId: tgt.deviceId, deviceName: 'Target', product: 'fms-windows', presence: 'online', capabilities: ['e2e-v1', 'command-v1'], e2eKey: tgt.e2eKey },
+    ]);
+    const posted = [];
+    const session = createRemoteControlSession({
+      account: makeFakeControl({ selfDevice: ctrl, posted }),
+      directory: dir,
+      readLastDevice: () => null,
+      writeLastDevice: () => {},
+    });
+    session.online();
+
+    const pState = session.queryStateLine(tgt.deviceId);
+    for (let i = 1; i <= 3; i += 1) {
+      const sent = await waitPosted(posted, i);
+      const opened = await openBox({
+        box: sent.box,
+        context: boxContext.command(sent.requestId),
+        self: tgt.self,
+        trusts: (id, key) => id === ctrl.deviceId && toBase64Url(key) === ctrl.kem,
+      });
+      const verb = opened.payload.verb;
+      const payload = verb === 'status'
+        ? { v: 1, status: 'done', exit: 0, data: { listening: true, cliVersion: '2.1' }, truncated: false }
+        : verb === 'exchange status'
+          ? { v: 1, status: 'refused', exit: 12, reason: 'not-permitted', truncated: false }
+          : { v: 1, status: 'done', exit: 0, data: { battery: 80, screenOn: true, volume: 40 }, truncated: false };
+      const { box } = await sealBox({
+        payload,
+        context: boxContext.commandResult(sent.requestId),
+        sender: tgt.self,
+        recipients: [{ deviceId: ctrl.deviceId, publicKey: ctrl.self.publicKey }],
+      });
+      await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: sent.requestId, box });
+    }
+    await pState;
+    const target = session.state.targets.find((t) => t.deviceId === tgt.deviceId);
+    assertEqual(target.statusData.listening, true, 'statusData populated');
+    assertEqual(target.exchangeStatusData, null, 'refused exchange status omitted');
+    assertEqual(target.deviceStatusData.battery, 80, 'deviceStatusData populated');
+    assertEqual(target.cliVersion, '2.1', 'cliVersion updated from statusData');
+    session.offline();
+  });
+
+  await check('remote-control-session: sorts unreachable targets last and restores remembered pick', () => {
+    const ctrl = { deviceId: 'ctrl', self: { deviceId: 'ctrl', privateKey: null, publicKey: new Uint8Array(65) } };
+    const dir = {
+      state: {
+        devices: [
+          { deviceId: 'off-1', deviceName: 'Tablet', product: 'fms-android', presence: 'offline', commandCapable: true, state: null },
+          { deviceId: 'on-1', deviceName: 'PC 1', product: 'fms-windows', presence: 'online', commandCapable: true, state: null },
+          { deviceId: 'key-1', deviceName: 'Changed', product: 'cyrflip', presence: 'online', commandCapable: true, state: 'key-changed' },
+          { deviceId: 'on-2', deviceName: 'PC 2', product: 'streams-windows', presence: 'online', commandCapable: true, state: null },
+        ],
+      },
+      trusts: () => true,
+      recipientOf: () => null,
+      deviceMeta: () => null,
+    };
+    let saved = null;
+    const session = createRemoteControlSession({
+      account: makeFakeControl({ selfDevice: ctrl }),
+      directory: dir,
+      readLastDevice: () => 'on-2',
+      writeLastDevice: (id) => { saved = id; },
+    });
+    session.online();
+    assertEqual(session.state.targets.map((t) => t.deviceId).join(','), 'on-1,on-2,off-1,key-1', 'reachable targets sorted before offline/key-changed');
+    assertEqual(session.pickDefaultDevice(), 'on-2', 'restores remembered reachable device');
+    session.selectDevice('on-1');
+    assertEqual(saved, 'on-1', 'persists selected device');
+  });
+
+  await check('remote-control-session: tracks powerCountdownActive while device-power countdown verb is in flight', async () => {
+    const ctrl = await makeDevice('ctrl-pwr');
+    const tgt = await makeDevice('tgt-pwr');
+    const dir = makeDirectoryFor(ctrl, [
+      { deviceId: tgt.deviceId, deviceName: 'Target', product: 'fms-windows', presence: 'online', capabilities: ['e2e-v1', 'command-v1'], e2eKey: tgt.e2eKey },
+    ]);
+    const posted = [];
+    const session = createRemoteControlSession({
+      account: makeFakeControl({ selfDevice: ctrl, posted }),
+      directory: dir,
+      readLastDevice: () => null,
+      writeLastDevice: () => {},
+    });
+    session.online();
+    assertEqual(session.state.targets[0].powerCountdownActive, false, 'no power countdown initially');
+
+    const pSleep = session.sendCommand(tgt.deviceId, 'device sleep', { 'delay-seconds': 0 }, { risk: 'device-power' });
+    const sent = await waitPosted(posted, 1);
+    assertEqual(session.state.targets[0].powerCountdownActive, true, 'powerCountdownActive true while device sleep is pending');
+
+    const { box } = await sealBox({
+      payload: { v: 1, status: 'refused', exit: 16, reason: 'power-cancelled', truncated: false },
+      context: boxContext.commandResult(sent.requestId),
+      sender: tgt.self,
+      recipients: [{ deviceId: ctrl.deviceId, publicKey: ctrl.self.publicKey }],
+    });
+    await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: sent.requestId, box });
+    await pSleep;
+    assertEqual(session.state.targets[0].powerCountdownActive, false, 'powerCountdownActive clears on settle');
+    session.offline();
   });
 }

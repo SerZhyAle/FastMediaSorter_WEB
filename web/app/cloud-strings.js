@@ -1,6 +1,8 @@
 // EN/RU/UK dictionaries for Cloud storage sources (F120, CLOUD-SOURCES 0.1).
 // Verified by tools/locale-parity.py. House style: `..` and plain `-`, Russian `ё`.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     cloudProviderGoogle: 'Google Drive',
@@ -272,7 +274,7 @@ const dictionaries = Object.freeze({
 });
 
 export function getCloudStrings(language) {
-  return dictionaries[language === 'ru' || language === 'uk' ? language : 'en'];
+  return getLoadedDomainStrings('cloud', language, dictionaries);
 }
 
 export function missingCloudKeys(languages = ['en', 'ru', 'uk']) {

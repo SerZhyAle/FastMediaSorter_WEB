@@ -7,7 +7,7 @@ import { fill, messageBlock, section } from './account-parts.js';
 // account block never interrupts what plays.
 
 export function createBroadcastMedia() {
-  return element('video', { class: 'broadcast-media', playsinline: true, preload: 'none', disableremoteplayback: true });
+  return element('video', { class: 'broadcast-media', dir: 'ltr', playsinline: true, preload: 'none', disableremoteplayback: true });
 }
 
 const phaseLines = Object.freeze({

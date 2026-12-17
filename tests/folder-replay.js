@@ -10,11 +10,12 @@ import { boxContext, sealBox } from '../web/data/e2e/sealed-box.js';
 import { toBase64Url } from '../web/data/e2e/bytes.js';
 import { createMemorySink } from '../web/data/clipboard-sink.js';
 import { createSftpClient, hasWasmSupport, SftpFailure } from '../web/data/sftp-client.js';
+import { readSftpDescriptor } from '../web/data/sftp-descriptor.js';
 import { createDirectoryModel } from '../web/app/directory.js';
 import { createFolderSession, idleTunnelMs, resolveRemotePath, wireName } from '../web/app/folder-session.js';
 import { log } from '../web/data/log.js';
 
-export const replayChecks = 14;
+export const replayChecks = 16;
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -638,6 +639,83 @@ export async function runReplay(check) {
       globalThis.setInterval = origSetInterval;
       globalThis.clearInterval = origClearInterval;
     }
+  });
+
+  await runCheck('sftp-descriptor: ANYWHERE-ACCESS 1.1 amendment M and DEVICE-EXCHANGE 1.34 item HO empty host list rules', () => {
+    const sid = 'a3gPp-pvQPdQN7qwDDVbyQ';
+    const fp = 'SHA256%3ARightFingerprint00000000000000000000000000';
+    const base = `p=2222&u=user1&pw=Secret1&fp=${fp}`;
+    const v2Tunnel = readSftpDescriptor(`FMSSFTP2:h=&${base}&x=relay.example%3A443&sid=${sid}`);
+    assertEqual(v2Tunnel.ok, true, 'FMSSFTP2 empty h with x+sid valid');
+    assertEqual(v2Tunnel.hosts.length, 0, 'empty hosts array');
+    assertEqual(v2Tunnel.x, 'relay.example:443', 'x decoded');
+    assertEqual(v2Tunnel.sid, sid, 'sid kept');
+    const v2Drv = readSftpDescriptor(`FMSSFTP2:h=&${base}&drv=1`);
+    assertEqual(v2Drv.ok, true, 'FMSSFTP2 empty h with drv=1 valid');
+    assertEqual(v2Drv.drv, true, 'drv flag');
+    assertEqual(readSftpDescriptor(`FMSSFTP2:h=&${base}`).ok, false, 'phone code with empty h alone refused');
+    assertEqual(readSftpDescriptor(`FMSSFTP1:h=&${base}`).ok, false, 'FMSSFTP1 phone code with empty h refused');
+    assertEqual(readSftpDescriptor(`FMSSFTP2:h=&${base}`, { fromRecord: true }).ok, true, 'record descriptor FMSSFTP2 empty h alone valid (item HO)');
+    assertEqual(readSftpDescriptor(`FMSSFTP1:h=&${base}`, { fromRecord: true }).ok, true, 'record descriptor FMSSFTP1 empty h alone valid (item HO)');
+    assertEqual(readSftpDescriptor(`FMSSFTP2:h=,192.168.1.5&${base}&drv=1`).ok, false, 'empty element in host list refused');
+    assertEqual(readSftpDescriptor(`FMSSFTP3:h=192.168.1.5&${base}`).reason, 'newer-major', 'FMSSFTP3 newer-major');
+  });
+
+  await runCheck('folder-session opens access.descriptor with empty h through tunnel and refuses clear access or key-only login', async () => {
+    const selfKeys = await freshKeys();
+    const peerKeys = await freshKeys();
+    const self = { deviceId: 'self-browser-00000001', ...selfKeys };
+    const peerId = 'peer-phone-0000000001';
+    const fp = 'SHA256:RightFingerprint00000000000000000000000000';
+    const encodeDesc = (pwPart) => `FMSSFTP2:h=&p=2222&u=sftp-shared-user${pwPart}&fp=${encodeURIComponent(fp)}`;
+
+    const makeSealed = async (resourceId, descriptor) => (await sealBox({
+      payload: { descriptor, root: '/demo' },
+      context: boxContext.access(resourceId),
+      sender: { deviceId: peerId, ...peerKeys },
+      recipients: [{ deviceId: self.deviceId, publicKey: self.publicKey }],
+    })).box;
+
+    const rEmpty = 'res-empty-host-000001';
+    const rKeyOnly = 'res-key-only-00000002';
+    const rClear = 'res-clear-access-0003';
+    const model = createDirectoryModel({ selfId: self.deviceId, selfKey: self.publicKey });
+    model.applyDirectory({
+      revision: 1,
+      devices: [
+        { deviceId: self.deviceId, deviceName: 'Browser', product: 'fms-web', presence: 'online', capabilities: ['e2e-v1', 'pin-v1'], e2eKey: { v: 1, kem: toBase64Url(self.publicKey) } },
+        { deviceId: peerId, deviceName: 'Phone', product: 'fms-android', presence: 'online', capabilities: ['e2e-v1'], e2eKey: { v: 1, kem: toBase64Url(peerKeys.publicKey) } },
+      ],
+      resources: [
+        { resourceId: rEmpty, deviceId: peerId, name: 'Phone photos', kind: 'sftp-share', hostKeyFingerprint: fp, sealedAccess: await makeSealed(rEmpty, encodeDesc('&pw=SecretSftpPassword')) },
+        { resourceId: rKeyOnly, deviceId: peerId, name: 'Key only', kind: 'sftp-share', hostKeyFingerprint: fp, sealedAccess: await makeSealed(rKeyOnly, encodeDesc('')) },
+        { resourceId: rClear, deviceId: peerId, name: 'Unsealed', kind: 'sftp-share', hostKeyFingerprint: fp, access: { descriptor: encodeDesc('&pw=SecretSftpPassword') } },
+      ],
+      broadcasts: [],
+    });
+
+    const devView = model.devices().find((d) => d.deviceId === peerId);
+    assertEqual(devView.resources.length, 3, 'all three resources are listed (never skipped)');
+    assertEqual(devView.resources.find((r) => r.resourceId === rClear).unsealed, true, 'clear-access resource marked unsealed');
+
+    const fake = createFakeSftpBridge({ 'demo/photo.jpg': 'img' }, { hostKeyFingerprint: fp, password: 'SecretSftpPassword' });
+    const session = makeSession({
+      account: {
+        self: () => self,
+        openDataStream: async () => ({ kind: 'welcome', stream: fakeTunnelStream() }),
+      },
+      directory: model,
+      dependencies: { SftpClient: fake.SftpClient, hasWasm: () => true, wait: () => Promise.resolve() },
+    });
+
+    assertEqual(await session.open(rEmpty), true, 'empty-host access.descriptor opened through tunnel');
+    assertEqual(session.state.entries.map((e) => e.name).join(','), 'photo.jpg', 'listed folder contents');
+
+    assertEqual(await session.open(rKeyOnly), false, 'key-only descriptor refused');
+    assertEqual(session.state.message.key, 'folderNoPassword', 'plain key-only refusal');
+
+    assertEqual(await session.open(rClear), false, 'unsealed access refused');
+    assertEqual(session.state.message.id, 'e2e-missing-peer', 'e2e-missing-peer refusal');
   });
 }
 

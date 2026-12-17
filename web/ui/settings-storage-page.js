@@ -99,7 +99,7 @@ export function storageSettingsPage({
   ]);
 
   function budgetSelect(id, currentVal, onChange) {
-    const select = element('select', { id, class: 'settings-select' }, cacheBudgetOptionsMb.map((mb) => {
+    const select = element('select', { id, class: 'settings-select uk-select' }, cacheBudgetOptionsMb.map((mb) => {
       const option = element('option', {
         value: String(mb),
         text: mb === 0 ? settingsStrings.storageBudgetDefault : fill(settingsStrings.storageBudgetUnit, { mb }),
@@ -186,7 +186,7 @@ export function storageSettingsPage({
   }, [
     element('h3', { id: 'storage-categories-heading', class: 'block-heading', text: settingsStrings.storageCategoriesTitle }),
     element('p', { text: settingsStrings.storageCategoriesIntro }),
-    element('ul', { class: 'storage-cat-list' }, catRows),
+    element('ul', { class: 'storage-cat-list uk-list-frame' }, catRows),
   ]);
 
   return [

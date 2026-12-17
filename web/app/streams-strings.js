@@ -1,6 +1,8 @@
 // EN/RU/UK dictionaries for Internet Streams (F098, F099, F100, F102, F103).
 // Verified by tools/locale-parity.py. House style: `..` and plain `-`, Russian `ё`.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     streamsTitle: 'Internet streams',
@@ -85,6 +87,9 @@ const dictionaries = Object.freeze({
     streamsAtlasDropped: 'Favicon atlas exceeded 30 MiB and was skipped; channels were imported.',
     streamsCatalogFailed: 'Catalog update failed ({reason}). Held channels were kept.',
     streamsImportOk: 'Playlist imported: {added} added, {duplicate} already listed, {skipped} duplicates in file.',
+    streamsImportIgnoredHeaders: 'Ignored {count} invalid or unsafe HTTP header(s).',
+    streamsExportHeadersWarning: 'Custom HTTP headers (User-Agent, Referer) are omitted by default because they can contain private tokens or identifying data.',
+    streamsExportIncludeHeaders: 'Include custom HTTP headers in exported M3U8',
     streamsImportHlsRejected: 'This file is an HLS media manifest (#EXT-X-), not a channel playlist.',
     streamsImportJsonRejected: 'Structured .sza-playlist.json playlists are not supported by this importer.',
     streamsImportMediaRejected: 'The address returned a live media stream rather than a playlist.',
@@ -106,6 +111,24 @@ const dictionaries = Object.freeze({
     streamsErrorEncrypted: 'Encrypted or DRM-protected streams are unsupported.',
     streamsErrorUnbounded: 'Live or unbounded streams cannot be saved as a finite MP4.',
     streamsErrorDash: 'DASH (.mpd) streams are unsupported in this build.',
+    streamsErrorServerRefused: 'The stream server refused the request.',
+    streamsErrorUnreachable: 'The stream host could not be reached.',
+    streamsErrorUnsupportedFormat: 'This stream format or codec is unsupported in this browser.',
+    streamsErrorPlaybackFailed: 'Stream playback could not start or continue.',
+    streamsFailureTitle: 'Stream unavailable',
+    streamsFailureCopyReport: 'Copy report',
+    streamsFailureReportCopied: 'Diagnostic summary copied to the clipboard.',
+    streamsFailureReportCopyFailed: 'Clipboard write was refused by the browser.',
+    streamsFailureKeep: 'Keep',
+    streamsFailureHide: 'Hide',
+    streamsDeleteConfirmTitle: 'Delete stream',
+    streamsDeleteConfirmBody: 'Delete "{title}" from your saved streams? This removes only this channel.',
+    streamsHiddenCatalogBtn: 'Hidden ({count})',
+    streamsHiddenCatalogHeading: 'Hidden catalog channels',
+    streamsHiddenCatalogHint: 'Hidden catalog channels keep their pins and order. Restore one or show all of them at any time.',
+    streamsHiddenShow: 'Show',
+    streamsHiddenResetAll: 'Show all hidden',
+    streamsAllHiddenEmpty: 'All {count} catalog channels are currently hidden.',
   }),
   ru: Object.freeze({
     streamsTitle: 'Интернет-потоки',
@@ -190,6 +213,9 @@ const dictionaries = Object.freeze({
     streamsAtlasDropped: 'Атлас иконок превысил 30 МиБ и был пропущен; каналы импортированы.',
     streamsCatalogFailed: 'Не удалось обновить каталог ({reason}). Прежние каналы сохранены.',
     streamsImportOk: 'Плейлист импортирован: добавлено {added}, уже в списке {duplicate}, повторов в файле {skipped}.',
+    streamsImportIgnoredHeaders: 'Пропущено некорректных или небезопасных HTTP-заголовков: {count}.',
+    streamsExportHeadersWarning: 'Пользовательские HTTP-заголовки (User-Agent, Referer) по умолчанию не экспортируются, так как могут содержать приватные токены или идентифицирующие данные.',
+    streamsExportIncludeHeaders: 'Включить пользовательские HTTP-заголовки в экспорт M3U8',
     streamsImportHlsRejected: 'Этот файл является медиаманифестом HLS (#EXT-X-), а не плейлистом каналов.',
     streamsImportJsonRejected: 'Структурированные плейлисты .sza-playlist.json не поддерживаются этим импортёром.',
     streamsImportMediaRejected: 'Адрес вернул поток вещания вместо файла плейлиста.',
@@ -211,6 +237,24 @@ const dictionaries = Object.freeze({
     streamsErrorEncrypted: 'Зашифрованные потоки или потоки с DRM не поддерживаются.',
     streamsErrorUnbounded: 'Прямые бесконечные потоки нельзя сохранить как конечный MP4.',
     streamsErrorDash: 'Потоки DASH (.mpd) не поддерживаются в этой сборке.',
+    streamsErrorServerRefused: 'Сервер потока отклонил запрос.',
+    streamsErrorUnreachable: 'Не удалось связаться с сервером потока.',
+    streamsErrorUnsupportedFormat: 'Этот формат или кодек потока не поддерживается в браузере.',
+    streamsErrorPlaybackFailed: 'Не удалось запустить или продолжить воспроизведение потока.',
+    streamsFailureTitle: 'Поток недоступен',
+    streamsFailureCopyReport: 'Копировать отчёт',
+    streamsFailureReportCopied: 'Краткий отчёт скопирован в буфер обмена.',
+    streamsFailureReportCopyFailed: 'Браузер отклонил запись в буфер обмена.',
+    streamsFailureKeep: 'Оставить',
+    streamsFailureHide: 'Скрыть',
+    streamsDeleteConfirmTitle: 'Удалить поток',
+    streamsDeleteConfirmBody: 'Удалить «{title}» из сохранённых потоков? Будет удалён только этот канал.',
+    streamsHiddenCatalogBtn: 'Скрытые ({count})',
+    streamsHiddenCatalogHeading: 'Скрытые каналы каталога',
+    streamsHiddenCatalogHint: 'Скрытые каналы каталога сохраняют закрепление и порядок. Вы можете вернуть любой канал или показать все.',
+    streamsHiddenShow: 'Показать',
+    streamsHiddenResetAll: 'Показать все скрытые',
+    streamsAllHiddenEmpty: 'Все каналы каталога ({count}) сейчас скрыты.',
   }),
   uk: Object.freeze({
     streamsTitle: 'Інтернет-потоки',
@@ -295,6 +339,9 @@ const dictionaries = Object.freeze({
     streamsAtlasDropped: 'Атлас піктограм перевищив 30 МіБ і був пропущений; канали імпортовано.',
     streamsCatalogFailed: 'Не вдалося оновити каталог ({reason}). Наявні канали збережено.',
     streamsImportOk: 'Список імпортовано: додано {added}, вже у списку {duplicate}, повторів у файлі {skipped}.',
+    streamsImportIgnoredHeaders: 'Пропущено некоректних або небезпечних HTTP-заголовків: {count}.',
+    streamsExportHeadersWarning: 'Користувацькі HTTP-заголовки (User-Agent, Referer) за замовчуванням не експортуються, оскільки можуть містити приватні токени або ідентифікаційні дані.',
+    streamsExportIncludeHeaders: 'Включити користувацькі HTTP-заголовки в експорт M3U8',
     streamsImportHlsRejected: 'Цей файл є медіаманіфестом HLS (#EXT-X-), а не списком каналів.',
     streamsImportJsonRejected: 'Структуровані списки .sza-playlist.json не підтримуються цим імпортером.',
     streamsImportMediaRejected: 'Адреса повернула медіапотік замість файла списку відтворення.',
@@ -316,11 +363,29 @@ const dictionaries = Object.freeze({
     streamsErrorEncrypted: 'Зашифровані потоки або потоки з DRM не підтримуються.',
     streamsErrorUnbounded: 'Прямі нескінченні потоки не можна зберегти як скінченний MP4.',
     streamsErrorDash: 'Потоки DASH (.mpd) не підтримуються у цій збірці.',
+    streamsErrorServerRefused: 'Сервер потоку відхилив запит.',
+    streamsErrorUnreachable: 'Не вдалося зв’язатися із сервером потоку.',
+    streamsErrorUnsupportedFormat: 'Цей формат або кодек потоку не підтримується у браузері.',
+    streamsErrorPlaybackFailed: 'Не вдалося запустити або продовжити відтворення потоку.',
+    streamsFailureTitle: 'Потік недоступний',
+    streamsFailureCopyReport: 'Копіювати звіт',
+    streamsFailureReportCopied: 'Стислий звіт скопійовано до буфера обміну.',
+    streamsFailureReportCopyFailed: 'Браузер відхилив запис до буфера обміну.',
+    streamsFailureKeep: 'Залишити',
+    streamsFailureHide: 'Приховати',
+    streamsDeleteConfirmTitle: 'Видалити потік',
+    streamsDeleteConfirmBody: 'Видалити «{title}» зі збережених потоків? Буде видалено лише цей канал.',
+    streamsHiddenCatalogBtn: 'Приховані ({count})',
+    streamsHiddenCatalogHeading: 'Приховані канали каталогу',
+    streamsHiddenCatalogHint: 'Приховані канали каталогу зберігають закріплення та порядок. Ви можете повернути окремий канал або показати всі.',
+    streamsHiddenShow: 'Показати',
+    streamsHiddenResetAll: 'Показати всі приховані',
+    streamsAllHiddenEmpty: 'Усі канали каталогу ({count}) зараз приховано.',
   }),
 });
 
 export function getStreamsStrings(language) {
-  return dictionaries[language] ?? dictionaries.en;
+  return getLoadedDomainStrings('streams', language, dictionaries);
 }
 
 export function missingStreamsKeys(locales) {

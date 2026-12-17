@@ -317,8 +317,9 @@ export async function runReplay({ vectors, check }) {
         assertEqual(outcome.deviceToken, answer.deviceToken, `${id}: token`);
         assertEqual(outcome.welcome.accountKind, answer.accountKind, `${id}: kind`);
         if (steps[next]?.json && JSON.parse(steps[next].json).type === 'keepalive') {
+          assertEqual(hex(sockets[0].sent[1]), steps[next].hex, `${id}: immediate keepalive bytes (item HP)`);
           beat();
-          assertEqual(hex(sockets[0].sent[1]), steps[next].hex, `${id}: keepalive bytes`);
+          assertEqual(hex(sockets[0].sent[2]), steps[next].hex, `${id}: periodic keepalive bytes`);
         }
         stream.close();
       }
@@ -490,8 +491,9 @@ export async function runReplay({ vectors, check }) {
     session.leave();
     assertEqual(received.at(-1)?.type, 'bye', 'bye when the page goes away');
     await session.resume();
-    assertEqual(received.at(-1).type, 'hello', 'hello with the kept token');
-    assertEqual(received.at(-1).deviceToken, 'TOKEN-kept-0000000000000000000000000000000', 'token from the store');
+    assertEqual(received.at(-2)?.type, 'hello', 'hello with the kept token');
+    assertEqual(received.at(-2)?.deviceToken, 'TOKEN-kept-0000000000000000000000000000000', 'token from the store');
+    assertEqual(received.at(-1)?.type, 'keepalive', 'immediate keepalive sent right after welcome (item HP)');
     assertEqual(session.state.entry.accountKind, 'guest', 'kind from welcome');
     session.leave();
     await session.resume();
@@ -524,6 +526,18 @@ export async function runReplay({ vectors, check }) {
     assertEqual(unknown.what, 'Сервер отказал в этом.', 'generic refusal');
     assert(honestText('en').honest.startsWith('The exchange server connects your devices'), 'item DE');
     assert(honestText('uk').servedPage.startsWith('Цю сторінку віддає сам сервер обміну'), 'served page sentence');
+    // DEVICE-EXCHANGE 1.34 item HQ: certificate-not-named, no-other-device, and updated step 13 invitation text.
+    assertEqual(accountMessage('certificate-not-named', 'en').what, 'This is not the server the connection was made for.', 'certificate-not-named en');
+    assertEqual(accountMessage('certificate-not-named', 'ru').what, 'Это не тот сервер, для которого сделано это подключение.', 'certificate-not-named ru');
+    assertEqual(accountMessage('certificate-not-named', 'uk').what, 'Це не той сервер, для якого створено це підключення.', 'certificate-not-named uk');
+    assertEqual(accountMessage('certificate-not-named', 'en').steps.length, 1, 'certificate-not-named step');
+    assertEqual(accountMessage('certificate-not-named', 'en').advice, 'Check the invitation or ask for a new one: this one may be wrong, already used or withdrawn.', 'step 13 invitation en');
+    assertEqual(accountMessage('certificate-not-named', 'ru').advice, 'Проверьте приглашение или попросите новое: это может быть неверным, уже использованным или отозванным.', 'step 13 invitation ru');
+    assertEqual(accountMessage('certificate-not-named', 'uk').advice, 'Перевірте запрошення або попросіть нове: це може бути неправильним, уже використаним або відкликаним.', 'step 13 invitation uk');
+    assertEqual(accountMessage('no-other-device', 'en').what, 'You have no other device in this account yet. Sign in to it on another device first.', 'no-other-device en');
+    assertEqual(accountMessage('no-other-device', 'ru').what, 'В этом аккаунте пока нет других ваших устройств. Сначала войдите в него на другом устройстве.', 'no-other-device ru');
+    assertEqual(accountMessage('no-other-device', 'uk').what, 'У цьому акаунті ще немає інших ваших пристроїв. Спочатку увійдіть у нього на іншому пристрої.', 'no-other-device uk');
+    assertEqual(accountMessage('no-other-device', 'en').steps.length, 0, 'no-other-device has no step');
   });
 
   await check('connection diagnosis: a failure with no wire reason walks the applicable steps of item CY; 1015 is tls-failed', async () => {

@@ -36,7 +36,7 @@ export function diagnosticReviewPanel({
       : settingsStrings.diagPreviewLogLabel;
     return element('details', { class: 'diag-preview-details' }, [
       element('summary', { class: 'diag-preview-summary', text: summaryLabel }),
-      element('pre', { class: 'diag-code-preview', text: entry.text }),
+      element('pre', { class: 'diag-code-preview', dir: 'ltr', text: entry.text }),
     ]);
   });
 

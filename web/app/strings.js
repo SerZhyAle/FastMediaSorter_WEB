@@ -1,6 +1,8 @@
 // Interface strings in the three shipped languages. Every key exists in all three; the test page
 // tests/shell.html fails on a missing or empty key. Program names follow DEVICE-EXCHANGE item CX.
 
+import { getLoadedDomainStrings, languageNamesForShipped } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     appName: 'FastMediaSorter for Web',
@@ -87,7 +89,7 @@ const dictionaries = Object.freeze({
     cachedCopyUpdateNoVersion: 'A newer version is ready. Your work stays as it is until you update.',
     cachedCopyUnsupported: 'This browser cannot keep a cached copy of a page. The page works as usual while you are online.',
     cachedCopyInsecure: 'A cached copy needs a secure connection (https), and this page is not on one. The page works as usual.',
-    cachedCopyUntrusted: 'This browser does not trust the certificate of this server, so it refuses to keep a cached copy. The page works as usual while you are online. A certificate from a public authority, installed on the server by its operator, lifts this.',
+    cachedCopyUntrusted: 'This browser does not recognize this server as publicly verified, so it refuses to keep a cached copy. The page works as usual while you are online. Whoever runs the server can lift this by setting up public verification for it.',
     cachedCopyFailed: 'The cached copy could not be saved this time. The page works as usual.',
     updateNow: 'Update now',
     appStatusLabel: 'Program status',
@@ -321,6 +323,7 @@ const dictionaries = Object.freeze({
     externalControlC3Empty: 'No commands sent yet.',
     externalControlOnline: 'Online',
     externalControlOfflineSince: 'Offline since {time}',
+    externalControlLastSeen: 'Last seen {time}',
     externalControlOffline: 'Offline',
     externalControlTransportServer: 'Exchange server',
     externalControlTransportViaGd: 'via GD',
@@ -346,6 +349,8 @@ const dictionaries = Object.freeze({
     externalControlOutcomeSealedFailed: 'could not be opened',
     externalControlOutcomeTimeout: 'no answer in time',
     externalControlOutcomePowerCancelled: 'cancelled on the device',
+    externalControlOutcomeNoReply: 'no reply',
+    externalControlOutcomeAskWithdrawn: 'question withdrawn',
     copyHere: 'Copy here',
     copying: 'Copying {name} to {folder}..',
     copiedTo: 'Copied {name} to {folder}.',
@@ -550,7 +555,7 @@ const dictionaries = Object.freeze({
     cachedCopyUpdateNoVersion: 'Готова новая версия. Ваша работа остаётся как есть, пока вы не обновите страницу.',
     cachedCopyUnsupported: 'Этот браузер не умеет хранить сохранённую копию страницы. Пока вы в сети, страница работает как обычно.',
     cachedCopyInsecure: 'Для сохранённой копии нужно защищённое соединение (https), а эта страница открыта не так. Страница работает как обычно.',
-    cachedCopyUntrusted: 'Этот браузер не доверяет сертификату этого сервера и поэтому не хранит сохранённую копию. Пока вы в сети, страница работает как обычно. Сертификат общедоступного удостоверяющего центра, который оператор установит на сервере, это исправит.',
+    cachedCopyUntrusted: 'Этот браузер не считает этот сервер проверенным общедоступным центром, поэтому не хранит сохранённую копию. Пока вы в сети, страница работает как обычно. Тот, кто управляет сервером, может снять это ограничение, настроив общедоступную проверку для сервера.',
     cachedCopyFailed: 'Сохранить копию в этот раз не удалось. Страница работает как обычно.',
     updateNow: 'Обновить сейчас',
     appStatusLabel: 'Состояние программы',
@@ -784,6 +789,7 @@ const dictionaries = Object.freeze({
     externalControlC3Empty: 'Команды ещё не отправлялись.', // contract-verbatim: REMOTE-CONTROL WINDOW.md section 6
     externalControlOnline: 'В сети',
     externalControlOfflineSince: 'Не в сети с {time}',
+    externalControlLastSeen: 'Последний раз в сети: {time}',
     externalControlOffline: 'Не в сети',
     externalControlTransportServer: 'Сервер обмена',
     externalControlTransportViaGd: 'через GD',
@@ -809,6 +815,8 @@ const dictionaries = Object.freeze({
     externalControlOutcomeSealedFailed: 'не удалось открыть',
     externalControlOutcomeTimeout: 'нет ответа вовремя',
     externalControlOutcomePowerCancelled: 'отменено на устройстве',
+    externalControlOutcomeNoReply: 'нет ответа',
+    externalControlOutcomeAskWithdrawn: 'вопрос снят',
     copyHere: 'Копировать сюда',
     copying: 'Копирование {name} в {folder}..',
     copiedTo: 'Скопировано {name} в {folder}.',
@@ -1013,7 +1021,7 @@ const dictionaries = Object.freeze({
     cachedCopyUpdateNoVersion: 'Готова нова версія. Ваша робота залишається як є, доки ви не оновите сторінку.',
     cachedCopyUnsupported: 'Цей браузер не вміє зберігати копію сторінки. Поки ви в мережі, сторінка працює як завжди.',
     cachedCopyInsecure: "Для збереженої копії потрібне захищене з'єднання (https), а ця сторінка відкрита не так. Сторінка працює як завжди.",
-    cachedCopyUntrusted: 'Цей браузер не довіряє сертифікату цього сервера, тому не зберігає копію. Поки ви в мережі, сторінка працює як завжди. Сертифікат загальнодоступного центру сертифікації, який оператор встановить на сервері, це виправить.',
+    cachedCopyUntrusted: 'Цей браузер не вважає цей сервер перевіреним загальнодоступним центром, тому не зберігає копію. Поки ви в мережі, сторінка працює як завжди. Той, хто керує сервером, може зняти це обмеження, налаштувавши загальнодоступну перевірку для сервера.',
     cachedCopyFailed: 'Цього разу зберегти копію не вдалося. Сторінка працює як завжди.',
     updateNow: 'Оновити зараз',
     appStatusLabel: 'Стан програми',
@@ -1247,6 +1255,7 @@ const dictionaries = Object.freeze({
     externalControlC3Empty: 'Команди ще не надсилалися.', // contract-verbatim: REMOTE-CONTROL WINDOW.md section 6
     externalControlOnline: 'У мережі',
     externalControlOfflineSince: 'Не в мережі з {time}',
+    externalControlLastSeen: 'Востаннє в мережі: {time}',
     externalControlOffline: 'Не в мережі',
     externalControlTransportServer: 'Сервер обміну',
     externalControlTransportViaGd: 'через GD',
@@ -1272,6 +1281,8 @@ const dictionaries = Object.freeze({
     externalControlOutcomeSealedFailed: 'не вдалося відкрити',
     externalControlOutcomeTimeout: 'немає відповіді вчасно',
     externalControlOutcomePowerCancelled: 'скасовано на пристрої',
+    externalControlOutcomeNoReply: 'немає відповіді',
+    externalControlOutcomeAskWithdrawn: 'запитання знято',
     copyHere: 'Копіювати сюди',
     copying: 'Копіювання {name} до {folder}..',
     copiedTo: 'Скопійовано {name} до {folder}.',
@@ -1394,10 +1405,10 @@ const dictionaries = Object.freeze({
 });
 
 export const localeCodes = Object.freeze(['en', 'ru', 'uk']);
-export const languageNames = Object.freeze({ en: 'English', ru: 'Русский', uk: 'Українська' });
+export const languageNames = languageNamesForShipped();
 
 export function getStrings(language) {
-  return dictionaries[localeCodes.includes(language) ? language : 'en'];
+  return getLoadedDomainStrings('strings', language, dictionaries);
 }
 
 // Keys missing or empty in any shipped language, for the locale check of the test page.

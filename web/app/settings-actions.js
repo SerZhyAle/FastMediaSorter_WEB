@@ -1,5 +1,6 @@
 import { createAppTrash } from '../data/app-trash.js';
 import { saveBytes, saveTextWithPicker } from '../data/file-download.js';
+import { log } from '../data/log.js';
 import { clearOwnedCacheCategory, requestPersistentStorage } from '../data/storage-caches.js';
 import {
   applyBackupImport,
@@ -16,6 +17,34 @@ import { saveStorageSettings } from './storage-settings.js';
 
 function fillTemplate(text, values) {
   return String(text ?? '').replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match));
+}
+
+const BACKUP_REFUSAL_KEY_BY_CODE = Object.freeze({
+  'oversized-input': 'backupRefusalOversizedInput',
+  'empty-input': 'backupRefusalEmptyInput',
+  'invalid-utf8': 'backupRefusalInvalidUtf8',
+  'duplicate-key': 'backupRefusalDuplicateKey',
+  'malformed-json': 'backupRefusalMalformedJson',
+  'invalid-root': 'backupRefusalInvalidRoot',
+  'max-depth-exceeded': 'backupRefusalMaxDepthExceeded',
+  'unsupported-format': 'backupRefusalUnsupportedFormat',
+  'invalid-producer': 'backupRefusalInvalidProducer',
+  'unsupported-producer': 'backupRefusalUnsupportedProducer',
+  'invalid-version': 'backupRefusalInvalidVersion',
+  'unsupported-major-version': 'backupRefusalUnsupportedMajorVersion',
+  'missing-settings': 'backupRefusalMissingSettings',
+  'invalid-extensions': 'backupRefusalInvalidExtensions',
+  'invalid-type': 'backupRefusalInvalidType',
+  'read-failed': 'backupRefusalReadFailed',
+});
+
+export function formatBackupRefusalMessage(reasonCode, language) {
+  const ss = getSettingsStrings(language);
+  const raw = String(reasonCode ?? '');
+  const baseCode = raw.includes(':') ? raw.slice(0, raw.indexOf(':')) : raw;
+  const key = BACKUP_REFUSAL_KEY_BY_CODE[baseCode] ?? 'backupRefusalUnknown';
+  const plainReason = ss[key] ?? ss.backupRefusalUnknown;
+  return fillTemplate(ss.backupImportErrorInvalid, { reason: plainReason });
 }
 
 export function createSettingsActions({
@@ -53,19 +82,19 @@ export function createSettingsActions({
       render();
     },
     async readBackupFile(file) {
-      const ss = getSettingsStrings(getLanguage());
       try {
         const raw = typeof file.arrayBuffer === 'function'
           ? new Uint8Array(await file.arrayBuffer())
           : await file.text();
         const parsed = parseBackupJson(raw, { pointerOnly });
         if (!parsed.ok) {
+          log.warn(`settings backup refused: ${parsed.reason}`);
           setBackupUiState({
             ...getBackupUiState(),
             parsed: null,
             preview: null,
             fileName: '',
-            statusMessage: fillTemplate(ss.backupImportErrorInvalid, { reason: parsed.reason }),
+            statusMessage: formatBackupRefusalMessage(parsed.reason, getLanguage()),
           });
         } else {
           const exp = exportSettingsBackup({ pointerOnly });
@@ -73,12 +102,13 @@ export function createSettingsActions({
           setBackupUiState({ ...getBackupUiState(), parsed, preview, fileName: file.name, statusMessage: '' });
         }
       } catch {
+        log.warn('settings backup refused: read-failed');
         setBackupUiState({
           ...getBackupUiState(),
           parsed: null,
           preview: null,
           fileName: '',
-          statusMessage: fillTemplate(ss.backupImportErrorInvalid, { reason: 'read-failed' }),
+          statusMessage: formatBackupRefusalMessage('read-failed', getLanguage()),
         });
       }
       render();

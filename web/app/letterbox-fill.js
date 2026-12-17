@@ -1,4 +1,4 @@
-// Pure math for LETTERBOX-BARS 0.2 and LETTERBOX-HALO 0.2 (P:\Contracts\letterbox-fill\README.md).
+// Pure math for LETTERBOX-BARS 0.4 and LETTERBOX-HALO 0.2.
 // Every constant lives once under a comment naming its rule; rounding is IEEE half-to-even.
 
 // --- LETTERBOX-BARS section 2 & host conditions ------------------------------------------------
@@ -101,6 +101,12 @@ export function getSpreadThreshold() {
 // LETTERBOX-BARS rule 4: 'uniform' or 'perspective'.
 export function getBarMode(sampledColors) {
   return getEdgeSpread(sampledColors) < getSpreadThreshold() ? 'uniform' : 'perspective';
+}
+
+// LETTERBOX-BARS 0.4 section 11 (rule 4): one mode per frame - perspective when either band is
+// perspective, uniform only when both are uniform.
+export function getFrameMode(nearMode, farMode) {
+  return nearMode === 'perspective' || farMode === 'perspective' ? 'perspective' : 'uniform';
 }
 
 // LETTERBOX-BARS rule 5: per-channel trimmed mean, rounded half to even.

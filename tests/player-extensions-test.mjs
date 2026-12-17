@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 import {
@@ -222,9 +224,18 @@ await check('F073 & F076: PiP command key, MediaSession bridge and black screen 
   assert.equal(handlers.get('play'), null);
 });
 
+function resolveContractsRoot() {
+  if (process.env.SZA_CONTRACTS_ROOT) return process.env.SZA_CONTRACTS_ROOT;
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const claudeText = fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8');
+  const match = claudeText.match(/catalog at `([^`]+)`/);
+  if (!match) throw new Error('WAVE-PARTICLES: cannot locate contracts catalog (set SZA_CONTRACTS_ROOT)');
+  return match[1];
+}
+
 await check('F075: WAVE-PARTICLES 0.16 byte-identical reference, seeded step and ID3v2/FLAC tags', () => {
   const vendored = fs.readFileSync('web/vendor/wave-particles/wave-particles.js');
-  const catalogRef = fs.readFileSync('P:/Contracts/animated-backdrop/reference/wave-particles.js');
+  const catalogRef = fs.readFileSync(path.join(resolveContractsRoot(), 'animated-backdrop', 'reference', 'wave-particles.js'));
   const h1 = crypto.createHash('sha256').update(vendored).digest('hex');
   const h2 = crypto.createHash('sha256').update(catalogRef).digest('hex');
   assert.equal(h1, h2);

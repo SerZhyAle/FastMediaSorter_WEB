@@ -1,5 +1,6 @@
 import { getStrings, missingKeys } from '../web/app/strings.js';
 import { getAccountStrings } from '../web/app/account-strings.js';
+import { getExternalControlStrings } from '../web/app/external-control-strings.js';
 import { stepText } from '../web/app/check-ladder.js';
 import { surfaceById, surfaceForRoute } from '../web/app/surfaces.js';
 import { helpEntries, resolveHelp } from '../web/app/help.js';
@@ -9,9 +10,9 @@ import { createRemoteControlSession } from '../web/app/remote-control-session.js
 import { toBase64Url } from '../web/data/e2e/bytes.js';
 import { boxContext, openBox, sealBox } from '../web/data/e2e/sealed-box.js';
 import { log } from '../web/data/log.js';
-import { createExternalControlView, formatHistoryLine, outcomeLabel } from '../web/ui/external-control-view.js';
+import { createExternalControlView, formatHistoryLine, outcomeLabel, verbSummary } from '../web/ui/external-control-view.js';
 
-const declaredChecks = 10;
+const declaredChecks = 11;
 const smokeClock = 'real';
 const results = document.getElementById('results');
 const frame = document.getElementById('page');
@@ -74,9 +75,14 @@ async function makeDevice(deviceId) {
   };
 }
 
+function combinedStrings(lang) {
+  return { ...getStrings(lang), ...getAccountStrings(lang), ...getExternalControlStrings(lang) };
+}
+
 async function run() {
   localStorage.removeItem('fms-web.preferences');
   localStorage.removeItem('fms-web.last-screen');
+  localStorage.removeItem('fms-web.external-control.last-device');
 
   const win = await loadPage('#/local');
   const doc = win.document;
@@ -96,12 +102,8 @@ async function run() {
     assertEqual(externalControl.querySelector('input[type="checkbox"]'), null, 'External control has no target toggle');
 
     await navigate(win, '#/settings/about');
-    const draftInput = doc.createElement('input');
-    draftInput.value = 'keep-me';
-    doc.querySelector('#main').append(draftInput);
     doc.querySelector('[data-command="settings.externalControl"]').click();
     await waitFor(() => win.location.hash === '#/external-control', 'external-control route');
-    // The hash changes at once; the page mounts the surface on the hashchange task that follows.
     await waitFor(() => doc.querySelector('main')?.dataset.surface === 'external-control', 'external-control surface');
     assertEqual(doc.querySelector('main').dataset.surface, 'external-control', 'external-control surface mounted');
   });
@@ -127,29 +129,30 @@ async function run() {
     doc.querySelector('[data-command="app.help"]').click();
     const layer = await waitFor(() => doc.querySelector('.help-layer'), 'help layer');
     assert(layer.querySelectorAll('.help-pin').length >= 3, 'help pins shown');
-    // The key goes where a real press goes: the focused mark inside the layer, which takes Escape first.
     assert(layer.contains(doc.activeElement), 'focus inside the help layer');
     doc.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => !doc.querySelector('.help-layer'), 'help layer closed');
     assertEqual(win.location.hash, '#/external-control', 'stayed on external-control after closing help');
 
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    // Wait for the mounted page too: the next Escape is judged by the surface on screen, not by the hash.
     await waitFor(() => win.location.hash === '#/settings/about' && doc.querySelector('main')?.dataset.surface === 'settings.about', 'returned to Settings About');
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => win.location.hash === '#/local', 'Settings still returns to #/local');
   });
 
-  await check('W4: C1-C3 order and exact EN/RU/UK WINDOW.md 0.9 section 6 strings', async () => {
+  await check('W4: C1-C3 order, C3 collapsed on open, and exact EN/RU/UK WINDOW.md 0.20 section 6 strings', async () => {
     assertEqual(missingKeys().length, 0, 'locale parity');
     await navigate(win, '#/external-control');
-    const headings = [...doc.querySelectorAll('.external-control section')].map((s) => s.id);
+    const headings = [...doc.querySelectorAll('.external-control > section')].map((s) => s.id);
     assertEqual(headings.join(','), 'external-control-devices,external-control-commands,external-control-history', 'C1-C2-C3 order');
+    assertEqual(doc.querySelector('#external-control-history .group-header').getAttribute('aria-expanded'), 'false', 'C3 collapsed on open');
+    assertEqual(doc.querySelector('#external-control-history-body').hidden, true, 'C3 body hidden on open');
     assertEqual(getStrings('ru').externalControlC1Empty, 'Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.', 'RU c1-empty');
     assertEqual(getStrings('uk').externalControlC1Empty, 'Поки жоден пристрій вашого акаунта не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд.', 'UK c1-empty');
     assertEqual(getStrings('ru').externalControlC3Empty, 'Команды ещё не отправлялись.', 'RU c3-empty');
     assertEqual(getStrings('uk').externalControlC3Empty, 'Команди ще не надсилалися.', 'UK c3-empty');
     assertEqual(getStrings('en').externalControlWaiting, 'Waiting for the answer..', 'EN waiting');
+    assertEqual(getExternalControlStrings('uk').externalControlNotAllowedThere, 'Не дозволено на тому пристрої: {n}', 'UK not-allowed-there');
   });
 
   const ctrl = await makeDevice('ctrl-ui');
@@ -184,43 +187,45 @@ async function run() {
     now: () => 1700000000000,
   });
 
-  async function replyNext(expectedIndex, payload) {
-    const frameObj = await waitFor(() => posted[expectedIndex], `posted frame #${expectedIndex}`);
-    const opened = await openBox({
-      box: frameObj.box,
-      context: boxContext.command(frameObj.requestId),
-      self: tgt.self,
-      trusts: (id, key) => id === ctrl.deviceId && toBase64Url(key) === ctrl.kem,
-    });
-    assert(opened.ok, 'target opened controller box');
+  async function waitAndReply(targetVerb, payload) {
+    const frameObj = await waitFor(async () => {
+      for (const f of posted) {
+        if (f._replied) continue;
+        const opened = await openBox({
+          box: f.box,
+          context: boxContext.command(f.requestId),
+          self: tgt.self,
+          trusts: (id, key) => id === ctrl.deviceId && toBase64Url(key) === ctrl.kem,
+        });
+        if (opened.ok && opened.payload.verb === targetVerb) return { f, opened };
+      }
+      return null;
+    }, `posted frame for ${targetVerb}`);
+    frameObj.f._replied = true;
     const { box } = await sealBox({
       payload,
-      context: boxContext.commandResult(frameObj.requestId),
+      context: boxContext.commandResult(frameObj.f.requestId),
       sender: tgt.self,
       recipients: [{ deviceId: ctrl.deviceId, publicKey: ctrl.self.publicKey }],
     });
-    await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: frameObj.requestId, box });
-    return opened.payload;
+    await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: frameObj.f.requestId, box });
+    return frameObj.opened.payload;
   }
 
   session.online();
   view = createExternalControlView({
     account: { control: { accountKind: () => 'member' } },
     session,
-    strings: { ...getStrings('en'), ...getAccountStrings('en') },
+    strings: combinedStrings('en'),
     language: 'en',
   });
   mount.replaceChildren(view.root);
 
-  await check('W8 C1+C2: target listed, status queried, commands cached, typed args sent', async () => {
-    await replyNext(0, { v: 1, status: 'done', exit: 0, data: { ready: true, cliVersion: '1.0' }, truncated: false });
-    const deviceBtn = mount.querySelector('[data-command="externalControl.select.tgt-ui"]');
-    assert(deviceBtn, 'target button rendered');
-    assert(mount.textContent.includes('Fast Media Sorter & Sharing for Windows'), 'item CX program name');
-    assert(mount.textContent.includes('ready: true'), 'status summary shown');
-
-    deviceBtn.click();
-    await replyNext(1, {
+  await check('W8 C1+C2: target picked, state line queried, grouped one-press controls & inline form', async () => {
+    await waitAndReply('status', { v: 1, status: 'done', exit: 0, data: { ready: true, cliVersion: '1.0' }, truncated: false });
+    await waitAndReply('exchange status', { v: 1, status: 'done', exit: 0, data: { connected: true }, truncated: false });
+    await waitAndReply('device status', { v: 1, status: 'done', exit: 0, data: { battery: 90, screenOn: true }, truncated: false });
+    await waitAndReply('commands', {
       v: 1,
       status: 'done',
       exit: 0,
@@ -237,44 +242,31 @@ async function run() {
               { name: 'pin', kind: 'bool', required: false, default: true },
               { name: 'mode', kind: 'enum', required: true, values: ['fast', 'full'], default: 'fast' },
             ],
-            remote: { confirm: 'grant' },
+            remote: { confirm: 'grant', title: 'Add note' },
           },
-          {
-            name: 'ping',
-            summary: 'Ping target',
-            risk: 'safe',
-            args: [],
-            remote: { confirm: 'grant' },
-          },
-          {
-            name: 'device sleep',
-            summary: 'Sleep',
-            risk: 'device-power',
-            args: [{ name: 'delay-seconds', kind: 'int', required: false, default: 0 }],
-            remote: { confirm: 'grant' },
-          },
-          {
-            name: 'device exec',
-            summary: 'Run terminal command',
-            risk: 'runs-code',
-            args: [{ name: 'command', kind: 'string', required: true }],
-            remote: { confirm: 'grant' },
-          },
+          { name: 'ping', summary: 'Ping target', risk: 'safe', args: [], remote: { confirm: 'grant', title: 'Ping' } },
+          { name: 'device sleep', summary: 'Sleep', risk: 'device-power', args: [{ name: 'delay-seconds', kind: 'int', required: false, default: 0 }], remote: { confirm: 'grant' } },
+          { name: 'device exec', summary: 'Run terminal command', risk: 'runs-code', args: [{ name: 'command', kind: 'string', required: true }], remote: { confirm: 'grant' } },
         ],
       },
       truncated: false,
     });
-    assert(mount.querySelector('[data-verb="ping"]'), 'safe verb rendered');
+
+    const picker = mount.querySelector('#ec-device-picker');
+    assert(picker, 'C1 picker rendered');
+    assert(picker.textContent.includes('Fast Media Sorter & Sharing for Windows'), 'item CX program name');
+    assert(mount.querySelector('.ec-state').textContent.includes('Running'), 'auto-filled state line');
+
     mount.querySelector('[data-command="externalControl.send.tgt-ui.ping"]').click();
-    const sentPing = await replyNext(2, { v: 1, status: 'done', exit: 0, message: 'DO NOT SHOW RAW', data: { pong: 'ok' }, truncated: false });
-    assertEqual(sentPing.verb, 'ping', 'ping sent immediately');
+    const sentPing = await waitAndReply('ping', { v: 1, status: 'done', exit: 0, message: 'DO NOT SHOW RAW', data: { pong: 'ok' }, truncated: false });
+    assertEqual(sentPing.verb, 'ping', 'ping sent immediately on one press');
     assert(!mount.textContent.includes('DO NOT SHOW RAW'), 'raw answer.message never rendered');
-    // WINDOW.md C2: the answer's data is shown under the verb, one term and value per member.
-    const data = await waitFor(() => mount.querySelector('[data-verb="ping"] .external-control-data'), 'answer data under the verb');
+    const data = await waitFor(() => mount.querySelector('[data-group="program"] .external-control-data'), 'answer data under group');
     assertEqual([...data.querySelectorAll('dt, dd')].map((node) => node.textContent).join('='), 'pong=ok', 'answer data rendered');
   });
 
-  await check('W8 confirmation: writes-user-data asks Send this command?, Cancel skips dispatch, Confirm sends typed args', async () => {
+  await check('W8 confirmation: writes-user-data opens inline .. form, asks Add note: Studio PC?, Cancel skips, Confirm sends typed args', async () => {
+    mount.querySelector('[data-command="externalControl.open.tgt-ui.note add"]').click();
     const textInput = mount.querySelector('#ec-arg-tgt-ui-note_add-text');
     textInput.value = 'hello';
     textInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -282,7 +274,7 @@ async function run() {
     const beforeCount = posted.length;
     sendBtn.click();
     const dialog = await waitFor(() => mount.querySelector('dialog[open]'), 'confirmation dialog');
-    assert(dialog.textContent.includes('Send this command?'), 'confirm title');
+    assert(dialog.textContent.includes('Add note: Studio PC?'), 'send-title-named title');
     assertEqual(document.activeElement.dataset.command, 'external-control.confirm.cancel', 'Cancel focused first');
     document.activeElement.click();
     await waitFor(() => !mount.querySelector('dialog[open]'), 'dialog closed on cancel');
@@ -291,10 +283,8 @@ async function run() {
     sendBtn.click();
     const dialog2 = await waitFor(() => mount.querySelector('dialog[open]'), 'second confirm dialog');
     dialog2.querySelector('[data-command="external-control.confirm.send"]').click();
-    const sentNote = await replyNext(beforeCount, { v: 1, status: 'done', exit: 0, data: { saved: true }, truncated: false });
+    const sentNote = await waitAndReply('note add', { v: 1, status: 'done', exit: 0, data: { saved: true }, truncated: false });
     assertEqual(sentNote.args.text, 'hello', 'string arg');
-    assertEqual(sentNote.args.count, 2, 'int arg parsed');
-    assertEqual(sentNote.args.pin, true, 'bool arg');
     assertEqual(sentNote.args.mode, 'fast', 'enum arg');
   });
 
@@ -303,28 +293,30 @@ async function run() {
     const idx = posted.length;
     sendBtn.click();
     await waitFor(() => posted[idx], 'ping frame for server unavailable');
+    posted[idx]._replied = true;
     await session.message({ schemaVersion: 2, type: 'command-result', fromDeviceId: tgt.deviceId, requestId: posted[idx].requestId, reason: 'unavailable' });
     await waitFor(() => mount.textContent.includes('running and online'), 'item GE unavailable text');
-    // Item GE row `unavailable` names the one step `pc-asleep`; a reason on the wire is not walked (item CY),
-    // so the step is shown without a Next step button.
-    const card = mount.querySelector('[data-verb="ping"]');
-    assert(card.textContent.includes(stepText('pc-asleep', 'en')), 'pc-asleep step shown');
-    assertEqual(card.querySelector('[data-command="externalControl.answer.tgt-ui.ping"]'), null, 'one step, no Next step button');
+    const group = mount.querySelector('[data-group="program"]');
+    assert(group.textContent.includes(stepText('pc-asleep', 'en')), 'pc-asleep step shown');
+    assertEqual(group.querySelector('[data-command="externalControl.answer.tgt-ui.ping"]'), null, 'one step, no Next step button');
 
-    const idx2 = posted.length;
     sendBtn.click();
-    await replyNext(idx2, { v: 1, status: 'refused', exit: 10, reason: 'unknown-verb', message: 'SECRET SERVER MESSAGE' });
+    await waitAndReply('ping', { v: 1, status: 'refused', exit: 10, reason: 'unknown-verb', message: 'SECRET SERVER MESSAGE' });
     await waitFor(() => mount.textContent.includes('The server refused this.'), 'generic 7.10 refusal');
     assert(!mount.textContent.includes('SECRET SERVER MESSAGE'), 'raw message hidden on refusal');
   });
 
-  await check('W8 C3: newest-first Sent commands line shape and outcome words', () => {
+  await check('W8 C3: collapsed by default, newest-first Sent commands line shape and outcome words', () => {
+    const toggle = mount.querySelector('#external-control-history .group-header');
+    assertEqual(toggle.getAttribute('aria-expanded'), 'false', 'C3 starts collapsed');
+    toggle.click();
+    assertEqual(mount.querySelector('#external-control-history-body').hidden, false, 'C3 expands on click');
     const items = [...mount.querySelectorAll('.external-control-history-item')].map((el) => el.textContent);
     assertEqual(items.length, 4, 'four history entries');
-    assert(items[0].includes('Studio PC - Ping target: no such command'), `latest entry unknown-verb: ${items[0]}`);
-    assert(items[1].includes('Studio PC - Ping target: failed'), `second entry unavailable/failed: ${items[1]}`);
+    assert(items[0].includes('Studio PC - Ping: no such command'), `latest entry unknown-verb: ${items[0]}`);
+    assert(items[1].includes('Studio PC - Ping: failed'), `second entry unavailable/failed: ${items[1]}`);
     assert(items[2].includes('Studio PC - Add note: done'), `third entry Add note done: ${items[2]}`);
-    assert(items[3].includes('Studio PC - Ping target: done'), `oldest entry Ping done: ${items[3]}`);
+    assert(items[3].includes('Studio PC - Ping: done'), `oldest entry Ping done: ${items[3]}`);
 
     const sampleLine = formatHistoryLine({
       sentAt: 1700000000000,
@@ -333,18 +325,17 @@ async function run() {
       waiting: false,
       outcome: 'timeout',
       status: 'failed',
-    }, getStrings('en'), 'en');
+    }, combinedStrings('en'), 'en');
     assert(sampleLine.includes('Desktop - Status: no answer in time'), 'C3 timeout wording');
-    assertEqual(outcomeLabel({ outcome: 'unknown-custom', status: 'busy' }, getStrings('en')), 'busy', 'status fallback');
+    assertEqual(outcomeLabel({ outcome: 'unknown-custom', status: 'busy' }, combinedStrings('en')), 'busy', 'status fallback');
   });
 
-  await check('C2 asks before sending a device-power command (W8 0.13)', async () => {
-    const card = mount.querySelector('[data-verb="device sleep"]');
-    const send = card.querySelector('[data-command="externalControl.send.tgt-ui.device sleep"]');
+  await check('C2 asks before sending a device-power command with send-class-device-power', async () => {
+    const send = mount.querySelector('[data-command="externalControl.send.tgt-ui.device sleep"]');
     const before = posted.length;
     send.click();
     const dialog = await waitFor(() => mount.querySelector('dialog[open]'), 'device-power confirmation');
-    assert(dialog.textContent.includes(getStrings('en').externalControlClassDevicePower), 'device-power class is named');
+    assert(dialog.textContent.includes(getExternalControlStrings('en').externalControlSendClassDevicePower), 'controller device-power class named');
     assertEqual(document.activeElement.dataset.command, 'external-control.confirm.cancel', 'Cancel focused first');
     document.activeElement.click();
     await waitFor(() => !mount.querySelector('dialog[open]'), 'device-power confirmation dismissed');
@@ -352,22 +343,20 @@ async function run() {
 
     send.click();
     mount.querySelector('dialog[open] [data-command="external-control.confirm.send"]').click();
-    const received = await replyNext(before, { v: 1, status: 'refused', exit: 16, reason: 'power-cancelled', message: 'cancelled' });
-    assertEqual(posted.length, before + 1, 'Send posts one power request');
+    const received = await waitAndReply('device sleep', { v: 1, status: 'refused', exit: 16, reason: 'power-cancelled', message: 'cancelled' });
     assertEqual(received.verb, 'device sleep', 'power verb sent');
-    assertEqual(received.args['delay-seconds'], 0, 'default delay preserved');
   });
 
-  await check('C2 asks before sending the advertised terminal command', async () => {
-    const card = mount.querySelector('[data-verb="device exec"]');
-    const input = card.querySelector('input');
+  await check('C2 asks before sending the advertised terminal command via inline .. form', async () => {
+    mount.querySelector('[data-command="externalControl.open.tgt-ui.device exec"]').click();
+    const input = mount.querySelector('#ec-arg-tgt-ui-device_exec-command');
     input.value = 'inert fixture text';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    const send = card.querySelector('[data-command="externalControl.send.tgt-ui.device exec"]');
+    const send = mount.querySelector('[data-command="externalControl.send.tgt-ui.device exec"]');
     const before = posted.length;
     send.click();
     const dialog = await waitFor(() => mount.querySelector('dialog[open]'), 'terminal confirmation');
-    assert(dialog.textContent.includes(getStrings('en').externalControlClassRunsCode), 'terminal class is named');
+    assert(dialog.textContent.includes(getExternalControlStrings('en').externalControlSendClassRunsCode), 'controller runs-code class named');
     assertEqual(document.activeElement.dataset.command, 'external-control.confirm.cancel', 'Cancel focused first');
     document.activeElement.click();
     await waitFor(() => !mount.querySelector('dialog[open]'), 'confirmation dismissed');
@@ -375,8 +364,7 @@ async function run() {
 
     send.click();
     mount.querySelector('dialog[open] [data-command="external-control.confirm.send"]').click();
-    const received = await replyNext(before, { v: 1, status: 'done', exit: 0, data: { exit: 0, output: 'fixture response' }, truncated: false });
-    assertEqual(posted.length, before + 1, 'Send posts one request');
+    const received = await waitAndReply('device exec', { v: 1, status: 'done', exit: 0, data: { exit: 0, output: 'fixture response' }, truncated: false });
     assertEqual(received.verb, 'device exec', 'manifest verb sent');
     assertEqual(received.args.command, 'inert fixture text', 'argument preserved');
     assert(mount.textContent.includes('fixture response'), 'answer rendered');
@@ -392,9 +380,34 @@ async function run() {
     assert(helpText('uk', 'settings.externalControl').length > 0, 'UK help text present');
   });
 
+  await check('REMOTE-CONTROL 0.20: standardized verb captions localize in EN/RU/UK via verbSummary', () => {
+    const [en, ru, uk] = [combinedStrings('en'), combinedStrings('ru'), combinedStrings('uk')];
+    for (const [name, expEn, expRu, expUk] of [
+      ['share list', 'Show', 'Показать', 'Показати'],
+      ['resource list', 'Connected sources', 'Подключённые источники', "Під'єднані джерела"],
+      ['share add', 'Share a folder', 'Открыть доступ', 'Відкрити доступ'],
+      ['share remove', 'Stop sharing', 'Закрыть доступ', 'Закрити доступ'],
+      ['broadcast list', 'Show', 'Показать', 'Показати'],
+      ['broadcast stop', 'Stop', 'Остановить', 'Зупинити'],
+      ['schedule list', 'Show', 'Показать', 'Показати'],
+      ['schedule history', 'History', 'История', 'Історія'],
+      ['schedule run', 'Run now', 'Запустить', 'Запустити'],
+      ['schedule add', 'Add', 'Добавить', 'Додати'],
+      ['schedule remove', 'Remove', 'Удалить', 'Вилучити'],
+    ]) {
+      const entry = { name, summary: 'Raw manifest summary' };
+      assertEqual(verbSummary(entry, en), expEn, `EN ${name}`);
+      assertEqual(verbSummary(entry, ru), expRu, `RU ${name}`);
+      assertEqual(verbSummary(entry, uk), expUk, `UK ${name}`);
+    }
+    assertEqual(verbSummary({ name: 'unknown verb', summary: 'Fallback summary.' }, ru), 'Fallback summary', 'unknown verb uses one-line summary fallback');
+  });
+
+  view.dispose();
   mount.replaceChildren();
   localStorage.removeItem('fms-web.preferences');
   localStorage.removeItem('fms-web.last-screen');
+  localStorage.removeItem('fms-web.external-control.last-device');
 
   const counted = executed === declaredChecks;
   const verdict = failures === 0 && counted

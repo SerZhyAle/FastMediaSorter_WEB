@@ -74,9 +74,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $tiers = @{
     Fast = @()
-    Release = @('tests/smoke.html', 'tests/shell.html', 'tests/local.html', 'tests/editing-notes.html', 'tests/capture.html', 'tests/ocr.html', 'tests/streams.html', 'tests/cloud-sources.html', 'tests/slideshow-music.html', 'tests/slideshow-storage.html', 'tests/images.html', 'tests/help.html', 'tests/diagnostic.html', 'tests/diagnostics.html', 'tests/admin.html', 'tests/crypto.html', 'tests/account.html', 'tests/exchange.html', 'tests/broadcast.html', 'tests/cached-copy.html', 'tests/folder.html', 'tests/remote-control-core.html', 'tests/remote-control.html', 'tests/broadcaster.html', 'tests/settings-extended.html', 'tests/settings-standard.html', 'tests/secure-containers.html', 'tests/system-shell.html', 'tests/document-readers.html', 'tests/sharing.html')
+    Release = @('tests/smoke.html', 'tests/shell.html', 'tests/local.html', 'tests/editing-notes.html', 'tests/capture.html', 'tests/ocr.html', 'tests/streams.html', 'tests/cloud-sources.html', 'tests/slideshow-music.html', 'tests/slideshow-storage.html', 'tests/images.html', 'tests/help.html', 'tests/diagnostic.html', 'tests/diagnostics.html', 'tests/admin.html', 'tests/crypto.html', 'tests/account.html', 'tests/exchange.html', 'tests/broadcast.html', 'tests/cached-copy.html', 'tests/folder.html', 'tests/remote-control-core.html', 'tests/remote-control.html', 'tests/remote-schedule.html', 'tests/ticket-channel.html', 'tests/broadcaster.html', 'tests/settings-extended.html', 'tests/settings-standard.html', 'tests/secure-containers.html', 'tests/system-shell.html', 'tests/document-readers.html', 'tests/sharing.html', 'tests/lab.html', 'tests/rtl-layout.html')
 }
 $repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'scripts/filedo-cli.ps1')
 
 function Get-PageModuleText {
     # The source of the page's own test module; $null when the page names none or it is missing.
@@ -159,7 +160,8 @@ function Invoke-BoundedProcess {
         return @{ TimedOut = $false; Output = [string]$text; ProcessId = $process.Id }
     }
     finally {
-        Remove-Item -LiteralPath $OutputFile, "$OutputFile.err" -Force -ErrorAction SilentlyContinue
+        Remove-FileDoItem -Path $OutputFile -Permanent -IgnoreErrors
+        Remove-FileDoItem -Path "$OutputFile.err" -Permanent -IgnoreErrors
     }
 }
 
@@ -287,7 +289,7 @@ if ($SelfTest) {
         Test-Case 'timeout: a finished process returns its output' ((-not $quick.TimedOut) -and $quick.Output -match 'SMOKE: PASS') "timedOut=$($quick.TimedOut) output='$($quick.Output.Trim())'"
     }
     finally {
-        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors
     }
     $state = if ($failures -eq 0) { 'PASS' } else { 'FAIL' }
     Write-Host "SELFTEST: $state ($cases cases, $failures failed)"
@@ -384,6 +386,6 @@ try {
 finally {
     if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $profileDir) {
-        Remove-Item -LiteralPath $profileDir -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-FileDoItem -Path $profileDir -Permanent -IgnoreErrors
     }
 }

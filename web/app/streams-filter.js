@@ -1,5 +1,14 @@
 // Pure facet extraction, AND-combined filtering and pinned-first sorting for Streams (F098).
 
+export function isCatalogChannelHidden(row, hiddenCatalog) {
+  if (!row || row.sourceOrigin !== 'CATALOG' || !hiddenCatalog) return false;
+  return Boolean(hiddenCatalog[row.url]);
+}
+
+export function visibleStreamSources(sources, hiddenCatalog) {
+  return (sources ?? []).filter((row) => !isCatalogChannelHidden(row, hiddenCatalog));
+}
+
 export function computeStreamFacets(sources) {
   const categories = new Set();
   const topics = new Set();
@@ -35,8 +44,10 @@ export function filterAndSortStreams(sources, filter = {}) {
   const mediaKind = filter.mediaKind || 'ALL';
   const pinnedOnly = Boolean(filter.pinnedOnly);
   const sort = filter.sort || 'NAME';
+  const hiddenCatalog = filter.hiddenCatalog || null;
 
   const matches = (sources ?? []).filter((row) => {
+    if (hiddenCatalog && isCatalogChannelHidden(row, hiddenCatalog)) return false;
     if (pinnedOnly && !row.pinned) return false;
     if (mediaKind !== 'ALL' && row.mediaKind !== mediaKind) return false;
     if (category && row.category !== category) return false;

@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { createBroadcastProducer } from '../web/app/broadcast-producer.js';
+import { createEncoderPipeline } from '../web/data/broadcast/encoders.js';
 import { declaredRoles, roles as baseRoles } from '../web/app/account-session.js';
 import { openBroadcastKeys, readBroadcast } from '../web/app/broadcast-endpoint.js';
 import { createRelayReader } from '../web/data/broadcast/relay-records.js';
@@ -45,11 +46,12 @@ const allSources = Object.freeze({
   file: { available: true, reason: null },
 });
 
-function world({ self, other, features = ['relay', 'sealed', 'cast'], startAnswer = null, uploadAnswer = { type: 'upload-accepted' }, beforeUpload = () => {} }) {
+function world({ self, other, features = ['relay', 'sealed', 'cast'], startAnswer = null, uploadAnswer = { type: 'upload-accepted' }, beforeUpload = () => {}, nowMs = () => 1000 }) {
   const events = [];
   const sent = [];
   const written = [];
   let pipe = null;
+  let keyframeRequests = 0;
   const data = {
     sendFrame(message) {
       events.push(`data-frame:${message.type}`);
@@ -101,14 +103,23 @@ function world({ self, other, features = ['relay', 'sealed', 'cast'], startAnswe
     },
     createEncoderPipeline: (options) => {
       pipe = options;
-      return { start: async () => ({ ok: true, video: true, audio: true }), stop: async () => events.push('pipeline-stop') };
+      return {
+        start: async () => ({ ok: true, video: true, audio: true }),
+        stop: async () => events.push('pipeline-stop'),
+        requestKeyframe: () => {
+          keyframeRequests += 1;
+          events.push('keyframe-request');
+          return true;
+        },
+      };
     },
     encoderSupport: async () => allModes,
     sourceSupport: () => allSources,
     makeVerifiers: (passwords) => verifiersFor(passwords, { iterations: 1000 }),
     generatePassword: () => 'generated-link-pass',
+    timers: { now: nowMs },
   });
-  return { events, sent, written, producer, pipe: () => pipe };
+  return { events, sent, written, producer, pipe: () => pipe, keyframeRequests: () => keyframeRequests };
 }
 
 function chunksOf(written) {
@@ -174,10 +185,12 @@ await check('capture, broadcast-start, data stream, upload, upload-accepted, the
   assert.ok(order.every((at) => at >= 0), `missing step in ${ts.events.join(',')}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
-await check('broadcast-start carries the record and top-level verifiers (link, own)', () => {
+await check('broadcast-start carries the record, keyframeHint: true for video, and top-level verifiers (link, own)', () => {
   assert.equal(startMessage.type, 'broadcast-start');
   assert.deepEqual(Object.keys(record), ['broadcastId', 'mode', 'title', 'descriptor', 'sealed']);
   assert.equal('verifiers' in record, false);
+  assert.equal('keyframeHint' in record, false);
+  assert.equal(startMessage.keyframeHint, true);
   assert.deepEqual(startMessage.verifiers.map((item) => item.user), ['listener', 'own']);
 });
 await check('upload names the broadcast and the sealed content type', () => {
@@ -354,6 +367,101 @@ await check('roles: a throwing probe or an engine with neither keeps the base ro
   const plain = await declaredRoles();
   assert.deepEqual(plain.roles, [...baseRoles]);
   assert.equal(plain.receiver, undefined);
+});
+
+await check('keyframeHint: AUDIO_ONLY omits keyframeHint; video honors broadcast-keyframe-hint at most once per 250 ms', async () => {
+  const audioOnly = world({ self, other });
+  await audioOnly.producer.start({ source: 'mic', mode: 'AUDIO_ONLY', passwordChoice: 'none' });
+  assert.equal('keyframeHint' in audioOnly.sent[0], false);
+  assert.equal(audioOnly.producer.message({ type: 'broadcast-keyframe-hint', broadcastId: audioOnly.sent[0].broadcast.broadcastId }), false);
+  assert.equal(audioOnly.keyframeRequests(), 0);
+  await audioOnly.producer.stop();
+
+  let now = 1000;
+  const video = world({ self, other, nowMs: () => now });
+  const startedVideo = await video.producer.start({ source: 'camera', mode: 'VIDEO_ONLY', passwordChoice: 'none' });
+  assert.equal(startedVideo.ok, true);
+  assert.equal(video.sent[0].keyframeHint, true);
+  const id = startedVideo.broadcastId;
+  const sentBefore = video.sent.length;
+  assert.equal(video.producer.message({ type: 'broadcast-keyframe-hint', broadcastId: 'other-id' }), false);
+  assert.equal(video.producer.message({ type: 'broadcast-keyframe-hint', broadcastId: id }), true);
+  assert.equal(video.producer.message({ type: 'broadcast-keyframe-hint', broadcastId: id }), false);
+  now += 249;
+  assert.equal(video.producer.message({ type: 'broadcast-keyframe-hint', broadcastId: id }), false);
+  now += 1;
+  assert.equal(video.producer.message({ type: 'broadcast-keyframe-hint', broadcastId: id }), true);
+  assert.equal(video.keyframeRequests(), 2);
+  assert.equal(video.sent.length, sentBefore);
+  await video.producer.stop();
+});
+
+await check('encoder pipeline: requestKeyframe forces next encoded frame to keyFrame with 250 ms throttle', async () => {
+  let now = 1000;
+  const encoded = [];
+  const frames = [
+    { displayWidth: 640, displayHeight: 360, timestamp: 0, clone() { return { ...this, close() {} }; }, close() {} },
+    { displayWidth: 640, displayHeight: 360, timestamp: 33000, clone() { return { ...this, close() {} }; }, close() {} },
+    { displayWidth: 640, displayHeight: 360, timestamp: 66000, clone() { return { ...this, close() {} }; }, close() {} },
+  ];
+  let idx = 0;
+  let releaseThird = null;
+  const thirdWait = new Promise((r) => { releaseThird = r; });
+  let releaseDone = null;
+  const doneWait = new Promise((r) => { releaseDone = r; });
+  class FakeEncoder {
+    constructor(cb) { this.cb = cb; this.state = 'unconfigured'; this.encodeQueueSize = 0; }
+    static async isConfigSupported() { return { supported: true }; }
+    configure() { this.state = 'configured'; }
+    encode(frame, opts) {
+      encoded.push({ ts: frame.timestamp, keyFrame: Boolean(opts?.keyFrame) });
+      this.cb.output({ byteLength: 4, timestamp: frame.timestamp, type: opts?.keyFrame ? 'key' : 'delta', copyTo(b) { b.set([1, 2, 3, 4]); } });
+    }
+    async flush() { this.state = 'flushed'; }
+    close() { this.state = 'closed'; }
+  }
+  class FakeProcessor {
+    constructor() {
+      this.readable = {
+        getReader: () => ({
+          async read() {
+            if (idx < 2) return { done: false, value: frames[idx++] };
+            if (idx === 2) {
+              await thirdWait;
+              return { done: false, value: frames[idx++] };
+            }
+            releaseDone();
+            return { done: true };
+          },
+          async cancel() {},
+        }),
+      };
+    }
+  }
+  const fakeScope = { VideoEncoder: FakeEncoder, MediaStreamTrackProcessor: FakeProcessor };
+  const fakeStream = { getVideoTracks: () => [{ stop() {} }], getAudioTracks: () => [] };
+  const pipeline = createEncoderPipeline({
+    stream: fakeStream,
+    mode: 'VIDEO_ONLY',
+    onVideo: () => {},
+    onAudio: () => {},
+    scope: fakeScope,
+    now: () => now,
+  });
+  const res = pipeline.start();
+  assert.equal(res.ok, true);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(encoded[0].keyFrame, true, 'first frame is keyFrame');
+  assert.equal(encoded[1].keyFrame, false, 'second frame is delta');
+  assert.equal(pipeline.requestKeyframe(), true);
+  assert.equal(pipeline.requestKeyframe(), false, 'throttled within 250 ms');
+  now += 250;
+  assert.equal(pipeline.requestKeyframe(), true, 'allowed after 250 ms');
+  releaseThird();
+  await doneWait;
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(encoded[2].keyFrame, true, 'third frame forced to keyFrame by requestKeyframe');
+  await pipeline.stop();
 });
 
 console.log(`BROADCAST-SESSION: PASS (${checks} checks)`);

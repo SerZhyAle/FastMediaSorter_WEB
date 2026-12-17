@@ -233,6 +233,7 @@ export const CONFIGURABLE_ACTIONS = Object.freeze([
   { id: 'slideshow', scope: 'browse', labelKey: 'inputActSlideshow', defaultChord: 'S' },
   { id: 'randomSlideshow', scope: 'browse', labelKey: 'inputActRandomSlideshow', defaultChord: 'I' },
   { id: 'undo', scope: 'browse', labelKey: 'inputActUndo', defaultChord: 'U' },
+  { id: 'toggleFavourite', scope: 'browse', labelKey: 'inputActToggleFavourite', defaultChord: 'H' },
   { id: 'zoomIn', scope: 'browse', labelKey: 'inputActZoomIn', defaultChord: '+' },
   { id: 'zoomOut', scope: 'browse', labelKey: 'inputActZoomOut', defaultChord: '-' },
   { id: 'fit', scope: 'browse', labelKey: 'inputActFit', defaultChord: '/' },

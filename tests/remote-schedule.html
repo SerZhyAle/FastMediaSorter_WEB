@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMS_Web remote-schedule requester</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #results { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>FMS_Web remote-schedule requester</h1>
+  <p>
+    Verifies DEVICE-EXCHANGE 1.15 schedule sealing contexts, schedule-request / schedule-result
+    frames, directory schedule-v1 tracking, item FU EN/RU/UK refusals, and requester session verbs.
+  </p>
+  <pre id="results" aria-live="polite">running...</pre>
+  <script type="module" src="./remote-schedule.js"></script>
+</body>
+</html>

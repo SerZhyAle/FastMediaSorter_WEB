@@ -1,7 +1,10 @@
 import { choiceGroup, commandButton, element, markUnavailable } from './components.js';
 import { fill, formatTime, section } from './account-parts.js';
 import { qrPicture } from './qr-svg.js';
+import { openQrScannerDialog } from './qr-scanner-dialog.js';
+import { getQrStrings } from '../app/qr-strings.js';
 import { sourceModes, sources } from '../data/broadcast/encoders.js';
+import { fileHandlingSupport } from '../data/browser-facts.js';
 import { saveBytes } from '../data/file-download.js';
 import { log } from '../data/log.js';
 
@@ -25,8 +28,6 @@ const castLines = Object.freeze({
   stopped: 'broadcasterCastStopped',
 });
 const sending = new Set(['announcing', 'uploading', 'on-server', 'stopping']);
-// scanFrame answers these without touching the import list, so the view says them itself.
-const scanOnly = new Set(['no-code', 'scan-failed', 'no-barcode-detector']);
 const defaultDays = 7;
 const maxDays = 30;
 const maxTitle = 128;
@@ -49,6 +50,7 @@ export function createBroadcasterState() {
     availability: null,
     availabilityFor: null,
     scan: null,
+    activeScanner: null,
     handOff: null,
     handOffPending: null,
     notices: {},
@@ -269,7 +271,7 @@ function liveHandOff({ producer, strings, view }) {
   }
   const handed = cached.handed;
   if (!handed) return null;
-  const link = element('input', { id: 'broadcaster-link', type: 'text', class: 'text-field', readonly: true });
+  const link = element('input', { id: 'broadcaster-link', type: 'text', class: 'text-field', dir: 'ltr', readonly: true });
   link.value = handed.link;
   return element('div', { class: 'broadcaster-handoff', role: 'group', 'aria-labelledby': 'broadcaster-handoff-title' }, [
     element('h3', { class: 'broadcast-name', id: 'broadcaster-handoff-title', text: strings.broadcasterHandOff }),
@@ -454,31 +456,23 @@ export function preparedSection({ prepared, producer, strings, language, view })
     noticeLine(view, 'prepared'),
     items.length === 0
       ? element('p', { class: 'explanation', role: 'status', text: strings.broadcasterPreparedNone })
-      : element('ul', { class: 'device-list' }, items.map((item, index) => preparedItem({ item, index, prepared, producer, strings, language, view }))),
+      : element('ul', { class: 'device-list uk-list-frame' }, items.map((item, index) => preparedItem({ item, index, prepared, producer, strings, language, view }))),
   ]);
 }
 
-async function scanPicture({ imports, picked, strings, view }) {
+async function scanPictureFile({ imports, picked, strings, view }) {
   view.state.notices.import = null;
-  if (typeof globalThis.createImageBitmap !== 'function') {
-    notify(view, 'import', reasonText(strings, 'scan-failed'));
+  const result = await imports.scanFile(picked);
+  if (result?.ok || result?.entry) {
+    view.update();
     return;
   }
-  let bitmap;
-  try {
-    bitmap = await globalThis.createImageBitmap(picked);
-  } catch (error) {
-    log.info(`code picture not decoded (${error && error.name})`);
-    notify(view, 'import', reasonText(strings, 'scan-failed'));
-    return;
-  }
-  let result;
-  try {
-    result = await imports.scanFrame(bitmap);
-  } finally {
-    bitmap.close?.();
-  }
-  notify(view, 'import', !result?.ok && scanOnly.has(result?.reason) ? reasonText(strings, result.reason) : null);
+  const message = result?.reason === 'no-code'
+    ? strings.qrNoCodeInImage
+    : result?.reason === 'scan-failed' || result?.reason === 'no-barcode-detector'
+      ? strings.qrImageReadFailed
+      : strings.qrInvalidBroadcastCode;
+  notify(view, 'import', message);
 }
 
 function importedItem({ entry, imports, strings, language, view }) {
@@ -513,11 +507,22 @@ function lastImportLine(last, strings) {
   return element('p', { class: 'explanation', role: 'status', text });
 }
 
-// "Open a broadcast by link" (row 24): a link or code text, a `.fmsbcast` file or a picture of the code.
-export function importSection({ imports, strings, language, view }) {
+// "Open a broadcast by link" (row 24): a link or code text, a `.fmsbcast` file or a QR code via camera/picture.
+export function importSection({
+  imports,
+  strings,
+  language,
+  view,
+  root = null,
+  fileHandlingInfo = () => fileHandlingSupport(globalThis.window),
+  qrReader = null,
+  openCamera = undefined,
+  stopStream = undefined,
+}) {
+  const uiStrings = { ...getQrStrings(language), ...strings };
   const form = element('form', { class: 'account-form', id: 'broadcaster-import-form', novalidate: true }, [
-    textInput({ id: 'broadcaster-import-text', label: strings.broadcasterImportText, value: view.state.importText, onInput: (value) => { view.state.importText = value; } }),
-    row([commandButton({ id: 'broadcaster.importOpen', label: strings.broadcasterImportOpen, rank: 'primary', attributes: { type: 'submit' } })]),
+    textInput({ id: 'broadcaster-import-text', label: uiStrings.broadcasterImportText, value: view.state.importText, onInput: (value) => { view.state.importText = value; } }),
+    row([commandButton({ id: 'broadcaster.importOpen', label: uiStrings.broadcasterImportOpen, rank: 'primary', attributes: { type: 'submit' } })]),
   ]);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -528,7 +533,7 @@ export function importSection({ imports, strings, language, view }) {
   });
   const fileField = fileInput({
     id: 'broadcaster-import-file',
-    label: strings.broadcasterImportFile,
+    label: uiStrings.broadcasterImportFile,
     accept: '.fmsbcast',
     onPick: async (picked) => {
       view.state.notices.import = null;
@@ -536,17 +541,77 @@ export function importSection({ imports, strings, language, view }) {
       view.update();
     },
   });
-  const scanField = fileInput({ id: 'broadcaster-scan', label: strings.broadcasterScan, accept: 'image/*', capture: 'environment', onPick: (picked) => scanPicture({ imports, picked, strings, view }) });
+  const imageInput = element('input', {
+    id: 'broadcaster-scan-image-input',
+    type: 'file',
+    accept: 'image/*',
+    hidden: true,
+  });
+  imageInput.addEventListener('change', () => {
+    const picked = imageInput.files?.[0] ?? null;
+    imageInput.value = '';
+    if (picked) scanPictureFile({ imports, picked, strings: uiStrings, view });
+  });
+  const scanButton = commandButton({
+    id: 'broadcaster.scanQr',
+    label: uiStrings.qrScanButton,
+    attributes: { id: 'broadcaster-scan' },
+    onActivate: () => {
+      const dialogRoot = root ?? view.root ?? globalThis.document?.body;
+      view.state.activeScanner?.close();
+      view.state.activeScanner = openQrScannerDialog({
+        root: dialogRoot,
+        title: uiStrings.qrDialogTitleBroadcast,
+        hint: uiStrings.qrDialogHintBroadcast,
+        strings: uiStrings,
+        invalidMessage: uiStrings.qrInvalidBroadcastCode,
+        reader: qrReader,
+        openCamera,
+        stopStream,
+        onCandidate: async (values) => {
+          const result = await imports.scanValues(values);
+          if (result?.ok || result?.entry) {
+            view.state.notices.import = null;
+            return { accepted: true };
+          }
+          return { accepted: false, reason: 'invalid-code' };
+        },
+        onClose: () => {
+          view.state.activeScanner = null;
+          view.update();
+        },
+      });
+    },
+  });
+  const chooseImageButton = commandButton({
+    id: 'broadcaster.scanImage',
+    label: uiStrings.broadcasterChooseQrImage,
+    onActivate: () => imageInput.click(),
+  });
   const support = view.state.scan;
-  if (support && !support.available) markUnavailable(scanField.querySelector('#broadcaster-scan'), reasonText(strings, support.reason));
+  const scanControls = row([scanButton, chooseImageButton]);
+  if (support && !support.available) {
+    markUnavailable(scanButton, reasonText(uiStrings, support.reason));
+    markUnavailable(chooseImageButton, reasonText(uiStrings, support.reason));
+  }
+  const fh = typeof fileHandlingInfo === 'function' ? fileHandlingInfo() : fileHandlingInfo;
+  let fhNode = null;
+  if (fh?.supported) {
+    fhNode = element('p', { class: 'explanation', text: uiStrings.fileAssocBroadcastSupported });
+  } else if (fh) {
+    const fhMarker = commandButton({ id: 'broadcaster.fileAssoc', label: uiStrings.fileAssocBroadcastLabel, rank: 'secondary', attributes: { id: 'broadcaster-fh-capability' } });
+    fhNode = markUnavailable(fhMarker, uiStrings.fileAssocBroadcastUnavailable);
+  }
   const entries = imports.state.entries ?? [];
-  return section('broadcaster-import', strings.broadcasterImportTitle, [
+  return section('broadcaster-import', uiStrings.broadcasterImportTitle, [
     form,
     fileField,
-    scanField,
-    lastImportLine(imports.state.last, strings),
+    imageInput,
+    scanControls,
+    fhNode,
+    lastImportLine(imports.state.last, uiStrings),
     noticeLine(view, 'import'),
-    entries.length === 0 ? null : element('ul', { class: 'device-list' }, entries.map((entry) => importedItem({ entry, imports, strings, language, view }))),
+    entries.length === 0 ? null : element('ul', { class: 'device-list uk-list-frame' }, entries.map((entry) => importedItem({ entry, imports, strings: uiStrings, language, view }))),
   ]);
 }
 

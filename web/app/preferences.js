@@ -1,6 +1,6 @@
 import { readValue, writeValue } from '../data/local-store.js';
+import { SHIPPED_LOCALES } from './locale-runtime.js';
 
-const languages = new Set(['en', 'ru', 'uk']);
 const themes = new Set(['system', 'light', 'dark']);
 const inputProfiles = new Set(['pointer', 'touch']);
 // Compact (0.875) carries the declared 28 px pointer / 42 px touch floor of the product profile
@@ -12,10 +12,12 @@ const workScreens = new Set(['start', 'local', 'exchange']);
 const preferencesKey = 'preferences';
 const lastScreenKey = 'last-screen';
 
-export function normalizePreferences(saved = {}, pointerOnly = false) {
+export function normalizePreferences(saved = {}, pointerOnly = false, shipped = SHIPPED_LOCALES) {
   const values = saved && typeof saved === 'object' ? saved : {};
+  const allowedLanguages = new Set(shipped ?? SHIPPED_LOCALES);
+  const rawLanguage = typeof values.language === 'string' ? values.language.trim().toLowerCase() : '';
   return {
-    language: languages.has(values.language) ? values.language : 'en',
+    language: allowedLanguages.has(rawLanguage) ? rawLanguage : 'en',
     theme: themes.has(values.theme) ? values.theme : 'system',
     inputProfile: inputProfiles.has(values.inputProfile)
       ? values.inputProfile
@@ -31,10 +33,11 @@ export function resolveTheme(theme, systemIsDark) {
 }
 
 // The first language of the browser that the page ships, otherwise English.
-export function preferredLanguage(browserLanguages = []) {
-  for (const tag of browserLanguages) {
-    const base = String(tag).toLowerCase().split('-')[0];
-    if (languages.has(base)) return base;
+export function preferredLanguage(browserLanguages = [], shipped = SHIPPED_LOCALES) {
+  const allowedLanguages = new Set(shipped ?? SHIPPED_LOCALES);
+  for (const tag of browserLanguages ?? []) {
+    const base = String(tag ?? '').trim().toLowerCase().split(/[-_]/)[0];
+    if (allowedLanguages.has(base)) return base;
   }
   return 'en';
 }

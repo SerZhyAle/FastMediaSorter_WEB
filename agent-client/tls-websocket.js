@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import tls from 'node:tls';
 
 const wsMagic = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -90,7 +91,7 @@ function parseWsFrames(buffer, onFrame, onProtocolError) {
 // RFC 6455 binary WebSocket over TLS >= 1.2 for Node.js, matching the browser WebSocket surface
 // used by `web/data/account-stream.js`. When `expectedFp` (`SHA256:...`) is provided, the peer
 // leaf certificate's SHA-256 is verified before any HTTP Upgrade or credentials are sent.
-export function createTlsSocketClass({ expectedFp = '' } = {}) {
+export function createTlsSocketClass({ expectedFp = '', hasEntry = false } = {}) {
   const expectedDigest = parseFingerprint(expectedFp);
   if (expectedFp && !expectedDigest) {
     throw new Error('invalid expected TLS fingerprint');
@@ -106,6 +107,9 @@ export function createTlsSocketClass({ expectedFp = '' } = {}) {
       this._socket = null;
       this._rx = Buffer.alloc(0);
       this._upgraded = false;
+      this._tcpConnected = false;
+      this._failureKind = null;
+      this._actualFp = '';
       this._fragments = [];
       this._closeCode = 1006;
 
@@ -137,17 +141,25 @@ export function createTlsSocketClass({ expectedFp = '' } = {}) {
       const socket = tls.connect({
         host: hostname,
         port,
-        servername: hostname,
+        // RFC 6066 forbids an IP address as the TLS server name, and Node 26 throws on one: a server reached by its
+        // address gets no SNI; the certificate is checked by its pinned fingerprint either way.
+        servername: net.isIP(hostname) ? undefined : hostname,
         minVersion: 'TLSv1.2',
         rejectUnauthorized: !expectedDigest,
       });
       this._socket = socket;
+
+      socket.on('connect', () => {
+        this._tcpConnected = true;
+      });
 
       socket.on('secureConnect', () => {
         if (expectedDigest) {
           const actual = certFingerprint(socket);
           if (!actual || actual.length !== expectedDigest.length || !crypto.timingSafeEqual(actual, expectedDigest)) {
             this._closeCode = 1015;
+            this._failureKind = hasEntry ? 'certificate-changed' : 'certificate-not-named';
+            this._actualFp = actual ? `SHA256:${actual.toString('base64').replace(/=+$/, '')}` : '';
             socket.destroy();
             return;
           }
@@ -196,14 +208,34 @@ export function createTlsSocketClass({ expectedFp = '' } = {}) {
         this._drainFrames();
       });
 
-      socket.on('error', () => {
-        if (!this._upgraded) this._closeCode = 1015;
+      socket.on('error', (error) => {
+        if (this._upgraded) return;
+        if (!this._tcpConnected) {
+          this._closeCode = 1006;
+          return;
+        }
+        const msg = String(error?.message ?? '');
+        if (error?.code === 'ECONNRESET' || error?.code === 'ERR_SSL_UNEXPECTED_EOF_WHILE_READING'
+          || /socket disconnected before secure TLS connection was established/i.test(msg)) {
+          this._closeCode = 1006;
+          this._failureKind = 'unanswered';
+        } else {
+          this._closeCode = 1015;
+          this._failureKind = 'tls-failed';
+        }
       });
 
       socket.on('close', () => {
         if (this.readyState === 3) return;
         this.readyState = 3;
-        this._emit('close', { code: this._closeCode });
+        if (!this._upgraded && this._tcpConnected && !this._failureKind && this._closeCode === 1006) {
+          this._failureKind = 'unanswered';
+        }
+        this._emit('close', {
+          code: this._closeCode,
+          ...(this._failureKind ? { failureKind: this._failureKind } : {}),
+          ...(this._actualFp ? { expectedFp, actualFp: this._actualFp } : {}),
+        });
       });
     }
 

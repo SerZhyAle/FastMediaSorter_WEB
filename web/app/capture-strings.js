@@ -1,6 +1,8 @@
 // EN/RU/UK dictionaries for Capture (F104-F108, F161) and Video Frame Capture.
 // Verified by tools/locale-parity.py. House style: `..` and plain `-`, Russian `ё`.
 
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const dictionaries = Object.freeze({
   en: Object.freeze({
     captureTitle: 'Capture',
@@ -287,7 +289,7 @@ const dictionaries = Object.freeze({
 });
 
 export function getCaptureStrings(language = 'en') {
-  return dictionaries[language] ?? dictionaries.en;
+  return getLoadedDomainStrings('capture', language, dictionaries);
 }
 
 export function missingCaptureKeys(languages = ['en', 'ru', 'uk']) {

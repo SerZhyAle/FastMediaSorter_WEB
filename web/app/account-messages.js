@@ -1,9 +1,9 @@
 // The words of the account surface that the contract writes, as data, one language at a time and never
 // reworded (DEVICE-EXCHANGE items CZ, CY, DA, DE; WEB-BINDING page-served-by-the-server 3; the
 // amendment of 2026-10-17 for `format-unsupported`; the state rows of items DR and FB, the two `local`
-// rows of WEB-BINDING clipboard 2, and items EP and HB of 1.28 settings standard). Read against
-// DEVICE-EXCHANGE 1.28. The words of the steps are the ladder's (app/check-ladder.js); `walked` marks
-// the three rows with no reason of their own on the wire.
+// rows of WEB-BINDING clipboard 2, items EP and HB of 1.28 settings standard, and item HQ of 1.34). Read
+// against DEVICE-EXCHANGE 1.34. The words of the steps are the ladder's (app/check-ladder.js); `walked`
+// marks the three rows with no reason of their own on the wire.
 
 import { routeOf, stepText, walkSteps } from './check-ladder.js';
 
@@ -120,6 +120,12 @@ const rows = Object.freeze({
     ru: 'Не удалось установить защищённое соединение.',
     uk: 'Не вдалося встановити захищене з\'єднання.',
   },
+  'certificate-not-named': {
+    step: 'invitation',
+    en: 'This is not the server the connection was made for.',
+    ru: 'Это не тот сервер, для которого сделано это подключение.',
+    uk: 'Це не той сервер, для якого створено це підключення.',
+  },
   'empty-credential': {
     step: null,
     en: 'Enter the login and the password first.',
@@ -144,6 +150,12 @@ const rows = Object.freeze({
     en: 'This device cannot receive protected content yet, so nothing is sent to it through the server.',
     ru: 'Это устройство пока не умеет принимать защищённое содержимое, поэтому через сервер ему ничего не отправляется.',
     uk: 'Цей пристрій поки не вміє приймати захищений вміст, тому через сервер йому нічого не надсилається.',
+  },
+  'no-other-device': {
+    step: null,
+    en: 'You have no other device in this account yet. Sign in to it on another device first.',
+    ru: 'В этом аккаунте пока нет других ваших устройств. Сначала войдите в него на другом устройстве.',
+    uk: 'У цьому акаунті ще немає інших ваших пристроїв. Спочатку увійдіть у нього на іншому пристрої.',
   },
   'key-changed': {
     step: null,
@@ -261,6 +273,84 @@ const commandRows = Object.freeze({
   },
 });
 
+// DEVICE-EXCHANGE 1.15 item FU (`REMOTE-SCHEDULE-2026-11-15.md`): Kind `schedule` rows, verbatim per
+// language. Clear `not-permitted` (a guest account) uses the existing `not-permitted` guest row above;
+// unknown reason tokens fall back to the generic 7.10 refusal.
+const scheduleRows = Object.freeze({
+  unavailable: {
+    step: 'pc-asleep',
+    en: 'The other device is not available right now. A schedule can be asked of it only while it is online.',
+    ru: 'Другое устройство сейчас недоступно. Расписание можно запросить у него, только пока оно в сети.',
+    uk: 'Інший пристрій зараз недоступний. Розклад можна запросити в нього, лише поки він у мережі.',
+  },
+  'not-permitted': {
+    step: null,
+    en: 'The other device does not take schedules from other devices. Turn this on in its settings.',
+    ru: 'Другое устройство не принимает расписания от других устройств. Включите это в его настройках.',
+    uk: 'Інший пристрій не приймає розклади від інших пристроїв. Увімкніть це в його налаштуваннях.',
+  },
+  unsupported: {
+    step: null,
+    en: 'The other device cannot do this: it takes no schedules from other devices, or it does not run this kind of schedule.',
+    ru: 'Другое устройство не может это сделать: оно не принимает расписания от других устройств или не выполняет такого вида расписания.',
+    uk: 'Інший пристрій не може цього зробити: він не приймає розклади від інших пристроїв або не виконує такого виду раскладу.',
+  },
+  declined: {
+    step: null,
+    en: 'The other device did not accept this request.',
+    ru: 'Другое устройство не приняло этот запрос.',
+    uk: 'Інший пристрій не прийняв цей запит.',
+  },
+  'invalid-payload': {
+    step: null,
+    en: 'The other device could not use this schedule: a part of it is missing, out of range or not understood.',
+    ru: 'Другое устройство не смогло использовать это расписание: какая-то его часть отсутствует, выходит за допустимые пределы или не понята.',
+    uk: 'Інший пристрій не зміг використати цей розклад: якась його частина відсутня, виходить за допустимі межі або незрозуміла.',
+  },
+  'not-found': {
+    step: null,
+    en: 'The other device does not have this schedule or this folder.',
+    ru: 'У другого устройства нет этого расписания или этой папки.',
+    uk: 'В іншого пристрою немає цього розкладу або цієї папки.',
+  },
+  'pin-required': {
+    step: null,
+    en: 'A folder of this schedule is locked with a PIN that the other device does not keep. Open the folder on that device once and enter the PIN there.',
+    ru: 'Папка из этого расписания закрыта PIN-кодом, которого нет у другого устройства. Откройте папку на том устройстве один раз и введите PIN-код там.',
+    uk: 'Папка з цього розкладу закрита PIN-кодом, якого немає в іншого пристрою. Відкрийте папку на тому пристрої один раз і введіть PIN-код там.',
+  },
+  timeout: {
+    step: null,
+    en: 'The other device did not answer in time. If it is waiting for a confirmation, confirm it on that device.',
+    ru: 'Другое устройство не ответило вовремя. Если оно ждёт подтверждения, подтвердите на том устройстве.',
+    uk: 'Інший пристрій не відповів вчасно. Якщо він чекає підтвердження, підтвердіть на тому пристрої.',
+  },
+});
+
+// DEVICE-EXCHANGE 1.20 item GN (`TICKET-CHANNEL-2026-11-23.md`): Kind `ticket` rows.
+// `no-receiver` and `limit-reached` are verbatim; `capacity` adapts "your phone" -> "this device"
+// as item CZ/GN permits; `not-permitted` uses the guest row; `duplicate` and `not-found` have no row.
+const ticketRows = Object.freeze({
+  'no-receiver': {
+    step: null,
+    en: 'None of your computers takes tickets through this account yet. Turn on receiving tickets in the program on the computer.',
+    ru: 'Ни один из ваших компьютеров пока не принимает тикеты через этот аккаунт. Включите приём тикетов в программе на компьютере.',
+    uk: 'Жоден із ваших комп\'ютерів поки не приймає тікети через цей обліковий запис. Увімкніть приймання тікетів у програмі на комп\'ютері.',
+  },
+  'limit-reached': {
+    step: null,
+    en: 'The server cannot hold this ticket: it is larger than its limit or the queue is full. Remove large files or try again later.',
+    ru: 'Сервер не может принять этот тикет: он больше лимита или очередь заполнена. Уберите крупные файлы или повторите позже.',
+    uk: 'Сервер не може прийняти цей тікет: він більший за ліміт або черга заповнена. Приберіть великі файли або повторіть пізніше.',
+  },
+  capacity: {
+    step: null,
+    en: 'The server is busy right now. The ticket stays on this device and can be sent again.',
+    ru: 'Сервер сейчас занят. Тикет остаётся на этом устройстве и может быть отправлен снова.',
+    uk: 'Сервер зараз зайнятий. Тікет залишається на цьому пристрої й може бути надіслано знову.',
+  },
+});
+
 // Item DE's honest text and, beside it, the sentence for a page the server itself serves.
 const honest = Object.freeze({
   en: 'The exchange server connects your devices, so it knows the names of your account, devices, folders and broadcasts, sees which devices are online, and how much is sent and when. It cannot open what goes through it: folders and their files, broadcasts and the clipboard are encrypted on your device and opened only on your other devices or by the people you gave access to. To look inside, whoever runs the server would have to add a device of their own to your account, and it would appear in your list of devices.',
@@ -329,6 +419,53 @@ export function commandMessage(reason, language, { source = 'target', status = '
   });
 }
 
+export function scheduleMessage(reason, language, { source = 'target', member = '', host = '' } = {}) {
+  const normalizedReason = typeof reason === 'string' ? reason : '';
+  const normalizedMember = typeof member === 'string' ? member : '';
+  if (source === 'server' && normalizedReason === 'not-permitted') {
+    const guest = accountMessage('not-permitted', language, host);
+    return Object.freeze({
+      code: guest.code,
+      what: guest.what,
+      advice: guest.advice,
+      steps: guest.steps,
+      member: '',
+    });
+  }
+  const known = Object.hasOwn(scheduleRows, normalizedReason);
+  const row = known ? scheduleRows[normalizedReason] : rows.refused;
+  const steps = walkSteps(row.step, { walked: false, route: routeOf(host) }).map((step) => stepText(step, language));
+  return Object.freeze({
+    code: known ? normalizedReason : (normalizedReason || 'refused'),
+    what: pick(row, language),
+    advice: steps[0] ?? '',
+    steps: Object.freeze(steps),
+    member: normalizedMember,
+  });
+}
+
+export function ticketMessage(reason, language, { host = '' } = {}) {
+  const normalizedReason = typeof reason === 'string' ? reason : '';
+  if (normalizedReason === 'not-permitted') {
+    const guest = accountMessage('not-permitted', language, host);
+    return Object.freeze({
+      code: guest.code,
+      what: guest.what,
+      advice: guest.advice,
+      steps: guest.steps,
+    });
+  }
+  const known = Object.hasOwn(ticketRows, normalizedReason);
+  const row = known ? ticketRows[normalizedReason] : rows.refused;
+  const steps = walkSteps(row.step, { walked: false, route: routeOf(host) }).map((step) => stepText(step, language));
+  return Object.freeze({
+    code: known ? normalizedReason : (normalizedReason || 'refused'),
+    what: pick(row, language),
+    advice: steps[0] ?? '',
+    steps: Object.freeze(steps),
+  });
+}
+
 export function honestText(language) {
   return Object.freeze({ honest: pick(honest, language), servedPage: pick(servedPage, language) });
 }
@@ -339,3 +476,5 @@ export function settingsStandardHonestText(language) {
 
 export const accountMessageIds = Object.freeze(Object.keys(rows));
 export const commandMessageIds = Object.freeze(Object.keys(commandRows));
+export const scheduleMessageIds = Object.freeze(Object.keys(scheduleRows));
+export const ticketMessageIds = Object.freeze(Object.keys(ticketRows));

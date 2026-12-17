@@ -1,5 +1,6 @@
 import { envelope } from '../data/exchange-frame.js';
 import { boxContext, openBox } from '../data/e2e/sealed-box.js';
+import { readSftpDescriptor } from '../data/sftp-descriptor.js';
 import { createSftpClient, hasWasmSupport } from '../data/sftp-client.js';
 import { createFileSink } from '../data/clipboard-sink.js';
 import { saveBytes } from '../data/file-download.js';
@@ -144,6 +145,11 @@ export function createFolderSession({ account, directory, onChange = () => {}, d
     }
     const box = record.sealedAccess;
     if (!box || typeof box !== 'object') {
+      // A clear `access` came from a peer without sealing capability (item DP), never opened here.
+      if (record.access && typeof record.access === 'object') {
+        row('e2e-missing-peer');
+        return null;
+      }
       // The server holds `access` and its box only while the producer is online (item DI, 7.9).
       row(isDeviceOnline(record.deviceId) ? 'sealed-failed' : 'unavailable');
       return null;
@@ -158,9 +164,32 @@ export function createFolderSession({ account, directory, onChange = () => {}, d
       row('sealed-failed');
       return null;
     }
-    const payload = opened.payload;
-    if (payload?.type !== 'sftp' || typeof payload.username !== 'string' || typeof payload.password !== 'string'
-      || typeof payload.hostKeyFingerprint !== 'string' || typeof payload.root !== 'string') {
+    const raw = opened.payload;
+    let payload = null;
+    if (typeof raw?.descriptor === 'string') {
+      // DEVICE-EXCHANGE 6.2 & 1.34 item HO: `access.descriptor` (`FMSSFTP1`/`FMSSFTP2`, empty `h=` allowed).
+      const parsed = readSftpDescriptor(raw.descriptor, { fromRecord: true });
+      if (!parsed.ok) {
+        row('sealed-failed');
+        return null;
+      }
+      if (parsed.password === null) {
+        local('folderNoPassword');
+        return null;
+      }
+      payload = {
+        type: 'sftp',
+        hosts: parsed.hosts,
+        port: parsed.port,
+        username: parsed.username,
+        password: parsed.password,
+        hostKeyFingerprint: parsed.hostKeyFingerprint,
+        root: typeof raw.root === 'string' ? raw.root : (typeof record.root === 'string' ? record.root : '/'),
+      };
+    } else if (raw?.type === 'sftp' && typeof raw.username === 'string' && typeof raw.password === 'string'
+      && typeof raw.hostKeyFingerprint === 'string' && typeof raw.root === 'string') {
+      payload = raw;
+    } else {
       row('sealed-failed');
       return null;
     }

@@ -1,4 +1,4 @@
-import { commandButton, element, markUnavailable } from './components.js';
+import { commandButton, element, markUnavailable, openNativeDialog } from './components.js';
 import { fill, formatSize, messageBlock, section } from './account-parts.js';
 
 // The folder section of the exchange screen (FMSWEB-0018, matrix rows 27-30): one folder resource
@@ -13,58 +13,67 @@ function folderPathLine(path) {
 
 // A modal confirmation naming the file and the device; Escape and Cancel keep everything.
 export function folderConfirm(root, { text, confirmLabel, strings, onConfirm, onClose }) {
-  const dialog = element('dialog', { class: 'account-dialog', 'aria-labelledby': 'folder-dialog-text' });
-  const confirm = commandButton({ id: 'folder.confirm', label: confirmLabel, rank: 'destructive' });
-  const cancel = commandButton({ id: 'folder.cancel', label: strings.folderCancel, rank: 'secondary', onActivate: () => dialog.close() });
-  confirm.addEventListener('click', () => {
-    dialog.close();
-    onConfirm();
+  let closeDialog = () => {};
+  const confirm = commandButton({
+    id: 'folder.confirm',
+    label: confirmLabel,
+    rank: 'destructive',
+    onActivate: () => {
+      closeDialog();
+      onConfirm();
+    },
   });
-  dialog.append(
-    element('p', { id: 'folder-dialog-text', text }),
-    element('div', { class: 'command-row account-actions' }, [cancel, confirm]),
-  );
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    if (!root.querySelector('dialog[open]')) onClose?.();
+  const cancel = commandButton({ id: 'folder.cancel', label: strings.folderCancel, rank: 'secondary', onActivate: () => closeDialog() });
+  const handle = openNativeDialog({
+    root,
+    className: 'account-dialog',
+    titleId: 'folder-dialog-text',
+    width: 'narrow',
+    initialFocus: cancel,
+    onClose: () => {
+      if (!root.querySelector('dialog[open]')) onClose?.();
+    },
+    body: [element('p', { id: 'folder-dialog-text', text })],
+    answers: [cancel, confirm],
   });
-  root.append(dialog);
-  dialog.showModal();
-  cancel.focus();
+  closeDialog = handle.close;
 }
 
 // A modal question with one text answer (a destination path/name, a new folder's name).
 export function folderPrompt(root, { label, value = '', submitLabel, strings, onSubmit, onClose }) {
-  const dialog = element('dialog', { class: 'account-dialog', 'aria-labelledby': 'folder-prompt-label' });
-  const field = element('input', { id: 'folder-prompt-input', type: 'text', class: 'text-field', value, autocomplete: 'off', spellcheck: 'false' });
+  let closeDialog = () => {};
+  const field = element('input', { id: 'folder-prompt-input', type: 'text', class: 'text-field uk-input', value, autocomplete: 'off', spellcheck: 'false' });
   const submit = commandButton({ id: 'folder.promptSubmit', label: submitLabel, rank: 'primary', attributes: { type: 'submit' } });
-  const cancel = commandButton({ id: 'folder.promptCancel', label: strings.folderCancel, rank: 'secondary', onActivate: () => dialog.close() });
-  const form = element('form', { class: 'account-form', novalidate: true }, [
-    element('label', { for: 'folder-prompt-input', id: 'folder-prompt-label', text: label }),
-    field,
-    element('div', { class: 'command-row account-actions' }, [cancel, submit]),
-  ]);
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const answer = field.value.trim();
-    dialog.close();
-    if (answer) onSubmit(answer);
+  const cancel = commandButton({ id: 'folder.promptCancel', label: strings.folderCancel, rank: 'secondary', onActivate: () => closeDialog() });
+  const handle = openNativeDialog({
+    root,
+    className: 'account-dialog',
+    titleId: 'folder-prompt-label',
+    width: 'narrow',
+    initialFocus: field,
+    onClose: () => {
+      if (!root.querySelector('dialog[open]')) onClose?.();
+    },
+    onSubmit: (event) => {
+      event.preventDefault();
+      const answer = field.value.trim();
+      closeDialog();
+      if (answer) onSubmit(answer);
+    },
+    body: [
+      element('label', { for: 'folder-prompt-input', id: 'folder-prompt-label', text: label }),
+      field,
+    ],
+    answers: [cancel, submit],
   });
-  dialog.append(form);
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    if (!root.querySelector('dialog[open]')) onClose?.();
-  });
-  root.append(dialog);
-  dialog.showModal();
-  field.focus();
-  field.select();
+  closeDialog = handle.close;
+  field.select?.();
 }
 
 function entryItem(entry, { state, strings, language, format, onEnter, onDownload, onCopy, onMove, onDelete }) {
   const id = `folder.entry.${entry.name}`;
   const item = element('li', { class: `folder-entry${entry.isDir ? ' folder-dir' : ' folder-file'}`, 'data-entry-name': entry.name }, [
-    element('span', { class: 'folder-entry-name', text: entry.name }),
+    element('bdi', { class: 'folder-entry-name', dir: 'ltr', text: entry.name }),
     entry.isDir ? null : element('span', { class: 'folder-entry-size', text: format(entry.size, language) }),
     element('span', { class: 'command-row folder-entry-commands' }, [
       entry.isDir
@@ -142,7 +151,7 @@ export function folderSection({ state, strings, language, format = { size: forma
     const busyAttr = state.busy ? 'true' : null;
     const path = element('p', { class: 'folder-path' }, [
       element('span', { class: 'account-caption', text: `${strings.folderPath}: ` }),
-      element('code', { text: folderPathLine(state.path) }),
+      element('code', { dir: 'ltr', class: 'ltr-token', text: folderPathLine(state.path) }),
     ]);
     const upload = element('input', { id: 'folder-upload-input', type: 'file', multiple: true, hidden: true, 'aria-label': strings.folderUpload });
     upload.addEventListener('change', () => {
@@ -213,6 +222,9 @@ export function folderOpenButton(folder, device, { strings, onOpen, wasmSupporte
   }
   if (!folder.supported || folder.unknownProtection) {
     return markUnavailable(button, strings.folderNoSupport);
+  }
+  if (folder.unsealed) {
+    return markUnavailable(button, strings.devicesFolderUnsealed);
   }
   if (device.presence !== 'online') {
     return markUnavailable(button, strings.devicesFolderOffline);

@@ -13,7 +13,7 @@ import { fill } from '../web/ui/account-parts.js';
 
 const smokeClock = 'real';
 const pageChecks = 6;
-const declaredChecks = 20;
+const declaredChecks = 22;
 const stage = document.getElementById('stage');
 const results = document.getElementById('results');
 const lines = [];

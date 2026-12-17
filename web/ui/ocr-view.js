@@ -15,7 +15,8 @@ const field = (label, node) => element('label', { class: 'ocr-field' }, [element
 const card = (title, text) => element('section', { class: 'ocr-card' }, [element('h3', { text: title }), element('pre', { text })]);
 
 export function ocrPackTitle(strings, pack) {
-  return pack.type === 'ocr' ? languageName(strings, pack.language) : `${languageName(strings, pack.from)} → ${languageName(strings, pack.to)}`;
+  const arrow = globalThis.document?.documentElement?.dir === 'rtl' ? '←' : '→';
+  return pack.type === 'ocr' ? languageName(strings, pack.language) : `${languageName(strings, pack.from)} ${arrow} ${languageName(strings, pack.to)}`;
 }
 
 // The line shown for a failed step: a missing pack is named, a cancelled step shows nothing.
@@ -42,7 +43,7 @@ export function ocrLanguageControls(session, strings, prefix, onChange = () => {
 
 function languagePackView(session, strings) {
   const { store } = session;
-  const mirror = element('input', { id: 'ocr-mirror', type: 'text', class: 'text-field', value: session.mirror, autocomplete: 'off', spellcheck: 'false' });
+  const mirror = element('input', { id: 'ocr-mirror', type: 'text', class: 'text-field', dir: 'ltr', value: session.mirror, autocomplete: 'off', spellcheck: 'false' });
   const refreshers = [];
   const section = element('section', { id: 'ocr-packs', class: 'ocr-card', tabindex: '-1', 'aria-labelledby': 'ocr-pack-title' }, [
     element('h2', { id: 'ocr-pack-title', text: strings.ocrPacks }),
@@ -55,11 +56,12 @@ function languagePackView(session, strings) {
   function packRow(pack) {
     const title = ocrPackTitle(strings, pack);
     const bytes = pack.artifacts.reduce((sum, item) => sum + item.size, 0);
-    const directions = translationDirectionsUsing(pack).map(([from, to]) => `${languageName(strings, from)} → ${languageName(strings, to)}`);
+    const arrow = globalThis.document?.documentElement?.dir === 'rtl' ? '←' : '→';
+    const directions = translationDirectionsUsing(pack).map(([from, to]) => `${languageName(strings, from)} ${arrow} ${languageName(strings, to)}`);
     const usage = fill(strings.ocrUsedFor, { list: pack.type === 'ocr' ? title : directions.join(', ') });
     const status = element('span', { role: 'status' });
     const notice = element('p', { role: 'status' });
-    const source = element('p', { class: 'ocr-pack-source' });
+    const source = element('p', { class: 'ocr-pack-source ltr-token', dir: 'ltr' });
     const file = element('input', { type: 'file', multiple: pack.artifacts.length > 1, hidden: true, 'aria-label': `${strings.ocrImport}: ${title}` });
     const download = button('ocr.downloadPack', strings.ocrDownload, () => perform(() => store.install(pack, { mirror: mirror.value.trim() }), 'ocrNetwork'));
     const cancel = button('ocr.cancelPack', strings.ocrCancel, () => store.cancel(pack));
@@ -137,12 +139,12 @@ function languagePackView(session, strings) {
 
     refreshers.push(refresh);
     return element('li', { class: 'ocr-pack' }, [element('strong', { text: title }), status, source,
-      element('p', { class: 'ocr-pack-source', text: pack.artifacts.map(({ name }) => name).join(', ') }),
+      element('p', { class: 'ocr-pack-source ltr-token', dir: 'ltr', text: pack.artifacts.map(({ name }) => name).join(', ') }),
       element('div', { class: 'command-row' }, [download, cancel, importPack, remove]), confirmRow, file, notice]);
   }
 
   for (const [type, label] of [['ocr', strings.ocrRecognitionPacks], ['translation', strings.ocrTranslationPacks]]) {
-    section.append(element('h3', { text: label }), element('ul', { class: 'ocr-pack-list' }, ocrPacks.filter((pack) => pack.type === type).map(packRow)));
+    section.append(element('h3', { text: label }), element('ul', { class: 'ocr-pack-list uk-list-frame' }, ocrPacks.filter((pack) => pack.type === type).map(packRow)));
   }
   const refresh = () => Promise.all(refreshers.map((run) => run()));
   mirror.addEventListener('change', () => { session.mirror = mirror.value.trim(); refresh(); });
@@ -156,7 +158,7 @@ export function createOcrView({ session, strings, focusPacks = false }) {
   const workspace = element('section', { class: 'ocr-workspace', 'aria-label': strings.ocrTitle });
   const output = element('div', { class: 'ocr-output' });
   const status = element('p', { id: 'ocr-status', role: 'status' });
-  const recovery = element('ul', { class: 'ocr-pack-list', 'aria-label': strings.ocrPending, hidden: true });
+  const recovery = element('ul', { class: 'ocr-pack-list uk-list-frame', 'aria-label': strings.ocrPending, hidden: true });
   const packs = languagePackView(session, strings);
   const picker = element('input', { id: 'ocr-image', type: 'file', accept: 'image/*' });
   const image = element('img', { alt: strings.ocrCrop });

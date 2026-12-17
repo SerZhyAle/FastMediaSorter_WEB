@@ -1,23 +1,25 @@
 import { prepareOutboundPlan } from '../app/sharing.js';
+import {
+  classifyFailureCode,
+  failureMessageKey,
+  resolveChannelOwnership,
+  resolveFailureActions,
+} from '../app/streams-failure.js';
 import { resolveFaviconRect } from '../data/streams-catalog.js';
-import { commandButton, element } from './components.js';
+import { commandButton, dialogPanel, element } from './components.js';
 import { buildSendToDialog } from './share-dialogs.js';
 
-// Internet Streams UI view (F098, F099, F100, F102, F103): DOM only, full keyboard control,
-// visible text state badges, disabled-with-reason unsupported controls, and 360/768/1280 layout.
+// Internet Streams UI view (F098, F099, F100, F102, F103) and STREAM-BANK rule 16:
+// DOM only, full keyboard control, visible text state badges, disabled-with-reason unsupported controls, and 360/768/1280 layout.
 
 function fmt(template, values = {}) {
-  return String(template ?? '').replace(/\{(\w+)\}/g, (_, k) => (k in values ? String(values[k]) : ''));
+  return String(template ?? '').replace(/\{(\w+)\}/gu, (_, k) => (k in values ? String(values[k]) : ''));
 }
 
 function errorText(s, reason) {
   if (!reason) return '';
-  if (reason === 'timeout') return s.streamsErrorTimeout;
-  if (reason === 'mixed-content') return s.streamsErrorMixedContent;
-  if (reason === 'encrypted-stream') return s.streamsErrorEncrypted;
   if (reason === 'unbounded-live-stream') return s.streamsErrorUnbounded;
-  if (reason === 'dash-unsupported') return s.streamsErrorDash;
-  if (reason === 'rtsp-unsupported') return s.streamsRtspUnsupported;
+  if (classifyFailureCode(reason)) return s[failureMessageKey(reason)];
   return reason;
 }
 
@@ -112,7 +114,11 @@ export function createStreamsView({
     id: 'streams.exportM3u',
     label: s0.streamsExportM3u,
     glyphMeaning: 'action.export',
-    onActivate: () => session.exportPlaylist(),
+    onActivate: () => {
+      const hasHeaders = session.state.sources.some((ch) => Boolean(ch.httpUserAgent || ch.httpReferrer));
+      if (hasHeaders) session.togglePanel('export-m3u');
+      else session.exportPlaylist();
+    },
   });
   const btnSaveMp4 = commandButton({
     id: 'streams.toggleSaveMp4',
@@ -126,6 +132,13 @@ export function createStreamsView({
     glyphMeaning: 'nav.menu',
     onActivate: () => session.setDisplayMode(session.state.displayMode === 'LIST' ? 'GRID' : 'LIST'),
   });
+  const btnHiddenCatalog = commandButton({
+    id: 'streams.toggleHidden',
+    label: fmt(s0.streamsHiddenCatalogBtn, { count: 0 }),
+    glyphMeaning: 'nav.menu',
+    onActivate: () => session.togglePanel('hidden-catalog'),
+  });
+  btnHiddenCatalog.hidden = true;
 
   const toolbar = element('div', { class: 'streams-toolbar', id: 'streams-toolbar' }, [
     btnRefresh,
@@ -135,33 +148,34 @@ export function createStreamsView({
     btnExportM3u,
     btnSaveMp4,
     btnDisplayMode,
+    btnHiddenCatalog,
     fileInput,
   ]);
 
-  const noticeBox = element('div', { class: 'streams-notice', id: 'streams-notice', role: 'status', hidden: true });
+  const noticeBox = element('div', { class: 'streams-notice uk-notice uk-notice-info', id: 'streams-notice', role: 'status', hidden: true });
   const panelsBox = element('div', { class: 'streams-panels', id: 'streams-panels', hidden: true });
 
   const searchInput = element('input', {
     type: 'search',
     id: 'streams-search',
-    class: 'local-input',
+    class: 'local-input uk-input',
     placeholder: s0.streamsSearchPlaceholder,
   });
   searchInput.addEventListener('input', () => session.setFilter({ query: searchInput.value }));
 
-  const categorySelect = element('select', { id: 'streams-category', class: 'local-select' });
+  const categorySelect = element('select', { id: 'streams-category', class: 'local-select uk-select' });
   categorySelect.addEventListener('change', () => session.setFilter({ category: categorySelect.value }));
 
-  const topicSelect = element('select', { id: 'streams-topic', class: 'local-select' });
+  const topicSelect = element('select', { id: 'streams-topic', class: 'local-select uk-select' });
   topicSelect.addEventListener('change', () => session.setFilter({ topic: topicSelect.value }));
 
-  const languageSelect = element('select', { id: 'streams-language', class: 'local-select' });
+  const languageSelect = element('select', { id: 'streams-language', class: 'local-select uk-select' });
   languageSelect.addEventListener('change', () => session.setFilter({ language: languageSelect.value }));
 
-  const countrySelect = element('select', { id: 'streams-country', class: 'local-select' });
+  const countrySelect = element('select', { id: 'streams-country', class: 'local-select uk-select' });
   countrySelect.addEventListener('change', () => session.setFilter({ country: countrySelect.value }));
 
-  const kindSelect = element('select', { id: 'streams-kind', class: 'local-select' }, [
+  const kindSelect = element('select', { id: 'streams-kind', class: 'local-select uk-select' }, [
     element('option', { value: 'ALL', text: s0.streamsKindAll }),
     element('option', { value: 'AUDIO', text: s0.streamsKindAudio }),
     element('option', { value: 'VIDEO', text: s0.streamsKindVideo }),
@@ -169,10 +183,10 @@ export function createStreamsView({
   ]);
   kindSelect.addEventListener('change', () => session.setFilter({ mediaKind: kindSelect.value }));
 
-  const pinnedCheck = element('input', { type: 'checkbox', id: 'streams-pinned-only', class: 'boolean-check' });
+  const pinnedCheck = element('input', { type: 'checkbox', id: 'streams-pinned-only', class: 'boolean-check uk-checkbox' });
   pinnedCheck.addEventListener('change', () => session.setFilter({ pinnedOnly: pinnedCheck.checked }));
 
-  const sortSelect = element('select', { id: 'streams-sort', class: 'local-select' }, [
+  const sortSelect = element('select', { id: 'streams-sort', class: 'local-select uk-select' }, [
     element('option', { value: 'NAME', text: s0.streamsSortName }),
     element('option', { value: 'CATEGORY', text: s0.streamsSortCategory }),
     element('option', { value: 'RECENT', text: s0.streamsSortRecent }),
@@ -192,7 +206,7 @@ export function createStreamsView({
 
   const radioBar = element('div', { class: 'streams-radio-bar', id: 'streams-radio-bar', hidden: true });
 
-  const videoEl = element('video', { class: 'streams-video-el', id: 'streams-video-element', controls: true, playsinline: true });
+  const videoEl = element('video', { class: 'streams-video-el', id: 'streams-video-element', dir: 'ltr', controls: true, playsinline: true });
   session.attachVideoElement(videoEl);
   const videoHeader = element('div', { class: 'streams-video-header' });
   const videoControls = element('div', { class: 'streams-video-controls' });
@@ -204,9 +218,10 @@ export function createStreamsView({
 
   const countLine = element('p', { class: 'streams-count', id: 'streams-count' });
   const shareHost = element('div', { class: 'streams-share-host', id: 'streams-share-host', hidden: true });
-  const listHost = element('div', { class: 'streams-list', id: 'streams-list' });
+  const failureHost = element('div', { class: 'streams-failure-host', id: 'streams-failure-host', hidden: true });
+  const listHost = element('div', { class: 'streams-list uk-list-frame', id: 'streams-list' });
 
-  root.append(toolbar, noticeBox, panelsBox, filtersBar, radioBar, videoPanel, shareHost, countLine, listHost);
+  root.append(toolbar, noticeBox, panelsBox, filtersBar, radioBar, videoPanel, shareHost, failureHost, countLine, listHost);
 
   function closeShareDialog() {
     shareHost.hidden = true;
@@ -238,6 +253,7 @@ export function createStreamsView({
   }
 
   let lastPanelSignature = '';
+  let lastFailureSignature = '';
 
   function renderNotice(st, s) {
     const n = st.statusNotice;
@@ -253,7 +269,10 @@ export function createStreamsView({
     } else if (n.kind === 'catalog-failed') {
       noticeBox.textContent = fmt(s.streamsCatalogFailed, { reason: errorText(s, n.reason) });
     } else if (n.kind === 'import-ok') {
-      noticeBox.textContent = fmt(s.streamsImportOk, n);
+      const base = fmt(s.streamsImportOk, n);
+      noticeBox.textContent = n.ignoredHeaders > 0
+        ? `${base} ${fmt(s.streamsImportIgnoredHeaders, { count: n.ignoredHeaders })}`
+        : base;
     } else if (n.kind === 'import-failed') {
       if (n.status === 'HlsManifest') noticeBox.textContent = s.streamsImportHlsRejected;
       else if (n.status === 'JsonCarrierUnread') noticeBox.textContent = s.streamsImportJsonRejected;
@@ -274,13 +293,58 @@ export function createStreamsView({
       lastPanelSignature = '';
       return;
     }
-    const sig = `${st.openPanel}|${st.editingManualId || ''}|${st.save.busy}|${st.save.phase}|${st.save.completed}|${st.save.outcome || ''}|${st.save.reason || ''}`;
+    const hiddenSig = st.openPanel === 'hidden-catalog'
+      ? `${st.hiddenCatalogCount}:${(st.hiddenCatalog || []).map((item) => item.url).join(',')}`
+      : '';
+    const sig = `${st.openPanel}|${st.editingManualId || ''}|${st.save.busy}|${st.save.phase}|${st.save.completed}|${st.save.outcome || ''}|${st.save.reason || ''}|${hiddenSig}|${s.streamsHiddenCatalogHeading}`;
     if (sig === lastPanelSignature && panelsBox.childElementCount > 0) return;
     lastPanelSignature = sig;
     panelsBox.hidden = false;
 
+    if (st.openPanel === 'hidden-catalog') {
+      const hiddenRows = (st.hiddenCatalog || []).map((item) => (
+        element('li', { class: 'streams-hidden-row', 'data-hidden-url': item.url }, [
+          element('span', { class: 'streams-hidden-title', text: item.title || item.url }),
+          element('button', {
+            type: 'button',
+            class: 'command',
+            'data-command': 'streams.hiddenShow',
+            text: s.streamsHiddenShow,
+            onclick: () => session.unhideCatalogChannel(item.url),
+          }),
+        ])
+      ));
+      const panel = element('div', { class: 'streams-panel-card', id: 'streams-hidden-catalog-panel' }, [
+        element('h3', { class: 'streams-panel-heading', text: s.streamsHiddenCatalogHeading }),
+        element('p', { class: 'streams-hint', text: s.streamsHiddenCatalogHint }),
+        hiddenRows.length > 0
+          ? element('ul', { class: 'streams-hidden-list', id: 'streams-hidden-list' }, hiddenRows)
+          : element('p', { class: 'streams-empty', text: s.streamsNoMatches }),
+        element('div', { class: 'streams-panel-actions' }, [
+          hiddenRows.length > 0
+            ? element('button', {
+              type: 'button',
+              class: 'command command-primary',
+              id: 'streams-hidden-reset-all',
+              text: s.streamsHiddenResetAll,
+              onclick: () => session.resetHiddenCatalogChannels(),
+            })
+            : null,
+          element('button', {
+            type: 'button',
+            class: 'command',
+            id: 'streams-hidden-close',
+            text: s.streamsManualCancel,
+            onclick: () => session.togglePanel(null),
+          }),
+        ]),
+      ]);
+      panelsBox.replaceChildren(panel);
+      return;
+    }
+
     if (st.openPanel === 'import-url') {
-      const urlInput = element('input', { type: 'url', id: 'streams-import-url-input', class: 'local-input', placeholder: 'https://example.com/playlist.m3u8' });
+      const urlInput = element('input', { type: 'url', id: 'streams-import-url-input', class: 'local-input', dir: 'ltr', placeholder: 'https://example.com/playlist.m3u8' });
       const submitBtn = element('button', { type: 'submit', class: 'command command-primary', text: s.streamsImportUrlSubmit });
       const cancelBtn = element('button', { type: 'button', class: 'command', text: s.streamsManualCancel, onclick: () => session.togglePanel(null) });
       const form = element('form', {
@@ -298,10 +362,38 @@ export function createStreamsView({
       return;
     }
 
+    if (st.openPanel === 'export-m3u') {
+      const includeHeadersCheck = element('input', {
+        type: 'checkbox',
+        id: 'streams-export-include-headers',
+        class: 'boolean-check uk-checkbox',
+      });
+      const form = element('form', {
+        class: 'streams-panel-card',
+        id: 'streams-export-m3u-panel',
+        onsubmit: (e) => {
+          e.preventDefault();
+          session.exportPlaylist({ includeCustomHeaders: includeHeadersCheck.checked });
+        },
+      }, [
+        element('p', { class: 'streams-hint', text: s.streamsExportHeadersWarning }),
+        element('label', { class: 'streams-check-label', for: 'streams-export-include-headers' }, [
+          includeHeadersCheck,
+          element('span', { text: s.streamsExportIncludeHeaders }),
+        ]),
+        element('div', { class: 'streams-panel-actions' }, [
+          element('button', { type: 'submit', class: 'command command-primary', id: 'streams-export-confirm', text: s.streamsExportM3u }),
+          element('button', { type: 'button', class: 'command', text: s.streamsManualCancel, onclick: () => session.togglePanel(null) }),
+        ]),
+      ]);
+      panelsBox.replaceChildren(form);
+      return;
+    }
+
     if (st.openPanel === 'manual') {
       const editing = st.editingManualId ? st.sources.find((r) => r.id === st.editingManualId) : null;
       const titleInput = element('input', { type: 'text', id: 'streams-manual-title', class: 'local-input', value: editing?.title || '' });
-      const urlInput = element('input', { type: 'url', id: 'streams-manual-url', class: 'local-input', value: editing?.url || '' });
+      const urlInput = element('input', { type: 'url', id: 'streams-manual-url', class: 'local-input', dir: 'ltr', value: editing?.url || '' });
       const kindIn = element('select', { id: 'streams-manual-kind', class: 'local-select' }, [
         element('option', { value: '', text: s.streamsManualKindAuto }),
         element('option', { value: 'AUDIO', text: s.streamsKindAudio }),
@@ -474,12 +566,159 @@ export function createStreamsView({
     );
   }
 
+  function renderFailureDialog(st, s) {
+    const f = st.failureDialog;
+    if (!f) {
+      failureHost.hidden = true;
+      failureHost.replaceChildren();
+      lastFailureSignature = '';
+      return;
+    }
+    const sig = [
+      f.surface,
+      f.channelId || '',
+      f.ownership,
+      f.retryable,
+      f.messageKey,
+      f.confirmingDelete,
+      f.copyStatus || '',
+      s.streamsFailureTitle,
+    ].join('|');
+    if (sig === lastFailureSignature && failureHost.childElementCount > 0) return;
+    lastFailureSignature = sig;
+
+    let dlg;
+    let onDismiss;
+    if (f.confirmingDelete && f.ownership === 'user') {
+      onDismiss = () => session.cancelDeleteFailedChannel();
+      const confirmBtn = commandButton({
+        id: 'streams.failureDeleteConfirm',
+        label: s.streamsDelete,
+        rank: 'danger',
+        onActivate: () => session.confirmDeleteFailedChannel(),
+      });
+      const keepBtn = commandButton({
+        id: 'streams.failureDeleteCancel',
+        label: s.streamsFailureKeep,
+        rank: 'secondary',
+        onActivate: onDismiss,
+      });
+      dlg = dialogPanel({
+        id: 'streams-delete-confirm-dialog',
+        className: 'streams-failure-dialog',
+        role: 'alertdialog',
+        ariaModal: 'true',
+        ariaLabel: s.streamsDeleteConfirmTitle,
+        title: s.streamsDeleteConfirmTitle,
+        width: 'medium',
+        body: [
+          element('p', {
+            class: 'streams-failure-message',
+            text: fmt(s.streamsDeleteConfirmBody, { title: f.channelTitle }),
+          }),
+        ],
+        answers: [confirmBtn, keepBtn],
+        onEscape: onDismiss,
+      });
+    } else {
+      onDismiss = () => session.keepFailedChannel();
+      const actions = resolveFailureActions({ ownership: f.ownership, retryable: f.retryable });
+      const answers = [];
+      if (actions.retry) {
+        answers.push(commandButton({
+          id: 'streams.failureRetry',
+          label: s.streamsRetry,
+          rank: 'primary',
+          onActivate: () => session.retryFailedChannel(),
+        }));
+      }
+      answers.push(commandButton({
+        id: 'streams.failureCopyReport',
+        label: s.streamsFailureCopyReport,
+        glyphMeaning: 'action.copy',
+        onActivate: () => session.copyFailureReport(),
+      }));
+      if (actions.ownershipAction === 'hide') {
+        answers.push(commandButton({
+          id: 'streams.failureHide',
+          label: s.streamsFailureHide,
+          onActivate: () => session.hideFailedChannel(),
+        }));
+      } else if (actions.ownershipAction === 'delete') {
+        answers.push(commandButton({
+          id: 'streams.failureDelete',
+          label: s.streamsDelete,
+          rank: 'danger',
+          onActivate: () => session.requestDeleteFailedChannel(),
+        }));
+      }
+      answers.push(commandButton({
+        id: 'streams.failureKeep',
+        label: s.streamsFailureKeep,
+        rank: 'secondary',
+        onActivate: onDismiss,
+      }));
+      const copyNode = f.copyStatus
+        ? element('p', {
+          class: 'streams-hint',
+          id: 'streams-failure-copy-status',
+          role: 'status',
+          text: f.copyStatus === 'copied' ? s.streamsFailureReportCopied : s.streamsFailureReportCopyFailed,
+        })
+        : null;
+      dlg = dialogPanel({
+        id: 'streams-failure-dialog',
+        className: 'streams-failure-dialog',
+        role: 'dialog',
+        ariaModal: 'true',
+        ariaLabel: s.streamsFailureTitle,
+        title: s.streamsFailureTitle,
+        width: 'medium',
+        body: [
+          element('p', { class: 'streams-failure-channel', text: f.channelTitle }),
+          element('p', { class: 'streams-failure-message', text: s[f.messageKey] || s.streamsErrorPlaybackFailed }),
+          copyNode,
+        ],
+        answers,
+        onEscape: onDismiss,
+      });
+    }
+
+    const overlay = element('div', {
+      class: 'streams-failure-overlay',
+      id: 'streams-failure-overlay',
+      onclick: (e) => {
+        if (e.target === overlay) onDismiss();
+      },
+    }, [dlg]);
+    failureHost.hidden = false;
+    failureHost.replaceChildren(overlay);
+    dlg.querySelector('button')?.focus?.();
+  }
+
   function renderList(st, s) {
     listHost.className = `streams-list ${st.displayMode === 'GRID' ? 'is-grid' : 'is-list'}`;
     countLine.textContent = fmt(s.streamsCountSummary, { shown: st.visible.length, total: st.filtered.length });
 
     if (st.sources.length === 0) {
       listHost.replaceChildren(element('p', { class: 'streams-empty', text: s.streamsCatalogEmpty }));
+      return;
+    }
+    if ((st.visibleSources?.length ?? 0) === 0 && st.hiddenCatalogCount > 0) {
+      listHost.replaceChildren(
+        element('div', { class: 'streams-panel-card', id: 'streams-all-hidden-empty' }, [
+          element('p', { class: 'streams-empty', text: fmt(s.streamsAllHiddenEmpty, { count: st.hiddenCatalogCount }) }),
+          element('div', { class: 'streams-panel-actions' }, [
+            element('button', {
+              type: 'button',
+              class: 'command',
+              id: 'streams-open-hidden-empty',
+              text: fmt(s.streamsHiddenCatalogBtn, { count: st.hiddenCatalogCount }),
+              onclick: () => session.togglePanel('hidden-catalog', { forceOpen: true }),
+            }),
+          ]),
+        ]),
+      );
       return;
     }
     if (st.filtered.length === 0) {
@@ -498,6 +737,25 @@ export function createStreamsView({
         : (ch.sourceOrigin === 'IMPORTED' ? s.streamsOriginImported : s.streamsOriginCatalog);
       const metaParts = [ch.mediaKind, originLabel, ch.category, ch.topic, ch.language, ch.country].filter(Boolean);
       const fav = makeFaviconNode(ch, st.atlas, st.atlasBitmap);
+
+      const ownership = resolveChannelOwnership(ch);
+      const ownershipBtn = ownership === 'catalog'
+        ? element('button', {
+          type: 'button',
+          class: 'command',
+          'data-command': 'streams.cardHide',
+          text: s.streamsFailureHide,
+          onclick: () => session.hideCatalogChannel(ch.id),
+        })
+        : (ownership === 'user'
+          ? element('button', {
+            type: 'button',
+            class: 'command',
+            'data-command': 'streams.cardDelete',
+            text: s.streamsDelete,
+            onclick: () => session.deleteChannel(ch.id),
+          })
+          : null);
 
       return element('article', { class: `streams-card${ch.pinned ? ' is-pinned' : ''}`, 'data-channel-id': ch.id }, [
         element('div', { class: 'streams-card-head' }, [
@@ -543,7 +801,7 @@ export function createStreamsView({
             onclick: () => openChannelShare(ch),
           }) : null,
           ch.sourceOrigin === 'MANUAL' ? element('button', { type: 'button', class: 'command', text: s.streamsEdit, onclick: () => session.startEditManual(ch) }) : null,
-          element('button', { type: 'button', class: 'command', text: s.streamsDelete, onclick: () => session.deleteChannel(ch.id) }),
+          ownershipBtn,
         ]),
       ]);
     });
@@ -561,6 +819,9 @@ export function createStreamsView({
     if (refreshCap) refreshCap.textContent = st.refreshing ? s.streamsCancelRefresh : s.streamsRefreshCatalog;
     const modeCap = btnDisplayMode.querySelector('.command-caption');
     if (modeCap) modeCap.textContent = st.displayMode === 'LIST' ? s.streamsViewGrid : s.streamsViewList;
+    btnHiddenCatalog.hidden = st.hiddenCatalogCount === 0 && st.openPanel !== 'hidden-catalog';
+    const hiddenCap = btnHiddenCatalog.querySelector('.command-caption');
+    if (hiddenCap) hiddenCap.textContent = fmt(s.streamsHiddenCatalogBtn, { count: st.hiddenCatalogCount });
 
     syncSelectOptions(categorySelect, st.facets.categories, st.filter.category, s.streamsAllOption);
     syncSelectOptions(topicSelect, st.facets.topics, st.filter.topic, s.streamsAllOption);
@@ -575,6 +836,7 @@ export function createStreamsView({
     renderPanels(st, s);
     renderRadio(st, s);
     renderVideo(st, s);
+    renderFailureDialog(st, s);
     renderList(st, s);
   }
 

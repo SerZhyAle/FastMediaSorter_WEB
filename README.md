@@ -1,4 +1,4 @@
-# <img src="docs/assets/readme-head.svg" width="48" height="48" alt=""> FastMediaSorter for Web
+# <img src="site/assets/readme-head.svg" width="48" height="48" alt=""> FastMediaSorter for Web
 
 FastMediaSorter for Web brings browsing, playback, quick folder sorting and Media Exchange Server access to your browser on systems where the native programs do not run - macOS, Linux, ChromeOS, iOS and iPadOS - and for anyone who cannot install a program.
 
@@ -9,7 +9,7 @@ FastMediaSorter for Web brings browsing, playback, quick folder sorting and Medi
 - **Support:** [Support & compatibility](https://serzhyale.github.io/FastMediaSorter_WEB/support.html)
 - **Releases:** [GitHub Releases](https://github.com/SerZhyAle/FastMediaSorter_WEB/releases/latest)
 
-![FastMediaSorter for Web silent walkthrough](docs/assets/demo.gif)
+![FastMediaSorter for Web silent walkthrough](site/assets/demo.gif)
 
 ## Your own files
 

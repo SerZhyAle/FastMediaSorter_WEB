@@ -30,6 +30,7 @@ export const sourceModes = Object.freeze({
 });
 
 export const keyframeIntervalMs = 2000;
+export const keyframeHintMinIntervalMs = 250;
 
 // 128 kbps: the Chromium AAC encoder measured on Windows refused 64 kbps.
 export const audioSettings = Object.freeze({ codec: 'mp4a.40.2', bitrate: 128000, sampleRate: 48000, numberOfChannels: 2 });
@@ -191,7 +192,13 @@ async function openFile(file, withVideo, scope) {
     return {
       ok: true,
       stream,
-      stop() {
+      requestKeyframe() {
+      if (state !== 'running' || !videoTrack) return false;
+      const lane = lanes.find((entry) => entry.kind === 'video');
+      return lane ? Boolean(lane.requestKeyframe()) : false;
+    },
+
+    stop() {
         stopTracks(stream);
         release();
       },
@@ -282,7 +289,7 @@ function frontPair(data, scope) {
 // stream: from openCapture. onVideo(annexB, ptsUs, isKey), onAudio(adts, ptsUs), onError(reason) with a
 // PipelineFailure, called once. start() -> { ok: true, video, audio } or { ok: false, reason };
 // stop() -> Promise, flushes and closes the encoders and stops the tracks.
-export function createEncoderPipeline({ stream, mode, onVideo, onAudio, onError = () => {}, scope = globalThis }) {
+export function createEncoderPipeline({ stream, mode, onVideo, onAudio, onError = () => {}, scope = globalThis, now: clockNow = now }) {
   if (!Object.hasOwn(contentTypes, mode)) throw new TypeError('an unknown broadcast mode');
   const videoTrack = mode === BroadcastMode.AUDIO_ONLY ? null : stream.getVideoTracks()[0] ?? null;
   const audioTrack = mode === BroadcastMode.VIDEO_ONLY ? null : stream.getAudioTracks()[0] ?? null;
@@ -319,6 +326,8 @@ export function createEncoderPipeline({ stream, mode, onVideo, onAudio, onError 
     let held = null;
     let lastKeyWallMs = -Infinity;
     let lastFrameWallMs = 0;
+    let pendingHintKey = false;
+    let lastHintAcceptedMs = -Infinity;
     let dropped = 0;
 
     async function configure(frame) {
@@ -351,13 +360,23 @@ export function createEncoderPipeline({ stream, mode, onVideo, onAudio, onError 
 
     return {
       kind: 'video',
+      requestKeyframe() {
+        if (state !== 'running') return false;
+        const wallMs = clockNow();
+        if (wallMs - lastHintAcceptedMs < keyframeHintMinIntervalMs) return false;
+        lastHintAcceptedMs = wallMs;
+        pendingHintKey = true;
+        return true;
+      },
       async handle(frame) {
-        const wallMs = now();
+        const wallMs = clockNow();
         clock.anchor('video', frame.timestamp, wallMs);
         try {
           if (!encoder && !(await configure(frame))) return;
           if (state !== 'running') return;
-          encode(frame, wallMs, false);
+          const forceKey = pendingHintKey;
+          pendingHintKey = false;
+          encode(frame, wallMs, forceKey);
           held?.close();
           held = frame.clone();
           lastFrameWallMs = wallMs;
@@ -368,11 +387,13 @@ export function createEncoderPipeline({ stream, mode, onVideo, onAudio, onError 
         }
       },
       // A still screen sends few or no frames; the last picture is encoded again as a key frame so a
-      // listener can still join within the ceiling.
+      // listener can still join within the ceiling, or immediately when a relay listener hint asked.
       tick() {
         if (!encoder || !held || state !== 'running') return;
-        const wallMs = now();
-        if (wallMs - lastKeyWallMs < keyframeDueMs || wallMs - lastFrameWallMs < repeatTickMs) return;
+        const wallMs = clockNow();
+        const hinted = pendingHintKey;
+        if (!hinted && (wallMs - lastKeyWallMs < keyframeDueMs || wallMs - lastFrameWallMs < repeatTickMs)) return;
+        pendingHintKey = false;
         let repeat = null;
         try {
           repeat = new scope.VideoFrame(held, { timestamp: Math.round(held.timestamp + (wallMs - lastFrameWallMs) * 1000) });
@@ -488,6 +509,12 @@ export function createEncoderPipeline({ stream, mode, onVideo, onAudio, onError 
       });
       if (videoTrack) timer = setInterval(() => lanes[0].tick(), repeatTickMs);
       return Object.freeze({ ok: true, video: Boolean(videoTrack), audio: Boolean(audioTrack) });
+    },
+
+    requestKeyframe() {
+      if (state !== 'running' || !videoTrack) return false;
+      const lane = lanes.find((entry) => entry.kind === 'video');
+      return lane ? Boolean(lane.requestKeyframe()) : false;
     },
 
     stop() {

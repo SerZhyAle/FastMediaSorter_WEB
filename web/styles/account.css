@@ -12,23 +12,12 @@
 .account-invitation { display: flex; flex-direction: column; gap: var(--gap); }
 .account-notice:empty { display: none; }
 .account-notice p { margin: 0; }
-.account-message {
-  border-inline-start: calc(4px * var(--ui-scale)) solid var(--warning);
-  padding-inline-start: var(--gap);
-}
+.account-message.uk-notice { align-items: flex-start; }
 .account-message p { margin: 0 0 calc(4px * var(--ui-scale)); }
 .account-message-what { font-weight: 600; }
 .account-message-details summary { cursor: pointer; color: var(--text-muted); }
 .account-actions { justify-content: flex-end; }
-.account-dialog {
-  max-inline-size: min(32rem, 90vw);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  padding: var(--group-gap);
-}
-.account-dialog::backdrop { background: var(--scrim); }
+.account-dialog { max-inline-size: min(32rem, 90vw); }
 
 /* Pairing code and Pass-the-server panels (FMSWEB-0086). */
 .account-panel {
@@ -168,3 +157,83 @@
 .settings-standard-group-label { display: flex; align-items: center; gap: var(--gap); font-weight: 600; cursor: pointer; }
 .settings-standard-group-title { overflow-wrap: anywhere; }
 .settings-standard-group-desc { padding-inline-start: calc(20px + var(--gap)); }
+
+/* Remote schedule requester section (DEVICE-EXCHANGE 1.15). */
+.schedule-device-tabs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }
+.schedule-device-tab { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4px * var(--ui-scale)); }
+.schedule-device-meta { font-size: 0.875rem; color: var(--text-muted); }
+.schedule-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.schedule-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  background: var(--surface-raised);
+}
+.schedule-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--gap); }
+.schedule-card-title { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.schedule-card-state { font-size: 0.875rem; color: var(--text-muted); }
+.schedule-card-line { overflow-wrap: anywhere; }
+.schedule-conditions { display: flex; flex-direction: column; gap: var(--gap); }
+.schedule-conditions summary { cursor: pointer; font-weight: 600; }
+.schedule-history {
+  border-top: 1px solid var(--border);
+  padding-top: var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale));
+}
+.schedule-history-list { margin: 0; padding-inline-start: 1.25rem; display: flex; flex-direction: column; gap: calc(4px * var(--ui-scale)); }
+.schedule-history-item { overflow-wrap: anywhere; }
+
+/* Sealed ticket packet sender section (DEVICE-EXCHANGE 1.20/1.21/1.23/1.32). */
+.ticket-textarea { width: 100%; min-height: 6rem; resize: vertical; }
+.ticket-files-wrap { display: flex; flex-direction: column; gap: calc(6px * var(--ui-scale)); }
+.ticket-files-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(4px * var(--ui-scale)); }
+.ticket-file-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
+.ticket-file-name { overflow-wrap: anywhere; }
+.ticket-sent-wrap { display: flex; flex-direction: column; gap: var(--gap); }
+.ticket-sent-heading { margin: 0; font-size: 1rem; }
+.ticket-sent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.ticket-sent-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  background: var(--surface-raised);
+}
+.ticket-sent-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--gap); }
+.ticket-sent-preview { overflow-wrap: anywhere; }
+.ticket-sent-stage { font-size: 0.875rem; color: var(--text-muted); }
+.ticket-verdict { display: flex; flex-direction: column; gap: calc(4px * var(--ui-scale)); }
+.ticket-verdict-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* QR code scanner dialog (FMSWEB-0148). */
+.qr-scanner-dialog { max-inline-size: min(32rem, 92vw); }
+.qr-scanner-stage {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qr-scanner-stage[hidden] { display: none; }
+.qr-scanner-video { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.qr-scanner-frame {
+  position: absolute;
+  inline-size: 64%;
+  aspect-ratio: 1;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+.qr-scanner-status { margin: 0; }

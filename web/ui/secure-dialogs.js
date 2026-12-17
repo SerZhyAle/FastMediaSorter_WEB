@@ -1,4 +1,4 @@
-import { commandButton, element, glyph, markUnavailable } from './components.js';
+import { commandButton, dialogPanel, element, glyph, markUnavailable } from './components.js';
 
 // Keyboard-accessible dialogs for .fd-sec container operations (F113, F114) and
 // local source PIN unlock / management (F115).
@@ -32,18 +32,18 @@ export function buildFdSecOpenDialog({
   const pwdInput = element('input', {
     id: 'fdsec-open-password',
     type: 'password',
-    class: 'text-field',
+    class: 'text-field uk-input uk-password',
     autocomplete: 'off',
   });
   const useInTabCheck = element('input', {
     id: 'fdsec-use-in-tab',
     type: 'checkbox',
-    class: 'boolean-check',
+    class: 'boolean-check uk-checkbox',
   });
   const rememberCheck = element('input', {
     id: 'fdsec-remember-device',
     type: 'checkbox',
-    class: 'boolean-check',
+    class: 'boolean-check uk-checkbox',
     disabled: true,
     'aria-disabled': 'true',
   });
@@ -134,45 +134,48 @@ export function buildFdSecOpenDialog({
     pwdInput.focus();
   }
 
-  const form = element('form', {
-    class: 'confirm-dialog secure-dialog',
+  const form = dialogPanel({
+    tag: 'form',
+    className: 'confirm-dialog secure-dialog',
     role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': secureStrings.fdsecOpenTitle,
-  }, [
-    element('h3', { class: 'block-heading' }, [
-      glyph('content.secret-file'),
-      element('span', { text: secureStrings.fdsecOpenTitle }),
-    ]),
-    element('p', { class: 'explanation', text: secureStrings.fdsecOpenHint }),
-    element('p', {
-      class: 'local-note',
-      text: file
-        ? fill(secureStrings.fdsecChosenFileLabel, { name: file.name, size: formatSize(file.size) })
-        : secureStrings.fdsecNoFileChosen,
-    }),
-    element('div', { class: 'local-field' }, [
-      element('label', { for: 'fdsec-open-password', text: secureStrings.fdsecPasswordLabel }),
-      pwdInput,
-    ]),
-    element('div', { class: 'secure-option-block' }, [
-      element('label', { class: 'choice-option', for: 'fdsec-use-in-tab' }, [
-        useInTabCheck,
-        element('span', { text: secureStrings.fdsecUseInTabLabel }),
+    ariaModal: 'true',
+    ariaLabel: secureStrings.fdsecOpenTitle,
+    width: 'medium',
+    body: [
+      element('h3', { class: 'block-heading' }, [
+        glyph('content.secret-file'),
+        element('span', { text: secureStrings.fdsecOpenTitle }),
       ]),
-      element('p', { class: 'explanation', text: secureStrings.fdsecUseInTabWarning }),
-    ]),
-    element('div', { class: 'secure-option-block' }, [
-      element('label', { class: 'choice-option', for: 'fdsec-remember-device' }, [
-        rememberCheck,
-        element('span', { text: secureStrings.fdsecRememberDeviceLabel }),
+      element('p', { class: 'explanation', text: secureStrings.fdsecOpenHint }),
+      element('p', {
+        class: 'local-note',
+        text: file
+          ? fill(secureStrings.fdsecChosenFileLabel, { name: file.name, size: formatSize(file.size) })
+          : secureStrings.fdsecNoFileChosen,
+      }),
+      element('div', { class: 'local-field' }, [
+        element('label', { for: 'fdsec-open-password', text: secureStrings.fdsecPasswordLabel }),
+        pwdInput,
       ]),
-      rememberBtn,
-    ]),
-    noticeLine,
-    statusLine,
-    element('div', { class: 'command-row' }, [openBtn, tabBtn, forgetBtn, cancelBtn]),
-  ]);
+      element('div', { class: 'secure-option-block' }, [
+        element('label', { class: 'choice-option', for: 'fdsec-use-in-tab' }, [
+          useInTabCheck,
+          element('span', { text: secureStrings.fdsecUseInTabLabel }),
+        ]),
+        element('p', { class: 'explanation', text: secureStrings.fdsecUseInTabWarning }),
+      ]),
+      element('div', { class: 'secure-option-block' }, [
+        element('label', { class: 'choice-option', for: 'fdsec-remember-device' }, [
+          rememberCheck,
+          element('span', { text: secureStrings.fdsecRememberDeviceLabel }),
+        ]),
+        rememberBtn,
+      ]),
+      noticeLine,
+      statusLine,
+    ],
+    answers: [openBtn, tabBtn, forgetBtn, cancelBtn],
+  });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -207,10 +210,11 @@ export function buildFdSecPackUnpackDialog({
   });
 
   const dialog = element('section', {
-    class: 'confirm-dialog secure-dialog',
+    class: 'confirm-dialog secure-dialog uk-dialog',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-label': secureStrings.fdsecToolsTitle,
+    'data-width': 'medium',
   });
 
   function renderBody() {
@@ -261,19 +265,19 @@ export function buildFdSecPackUnpackDialog({
         : secureStrings.fdsecNoFileChosen,
     });
 
-    const pwdInput = element('input', { id: 'fdsec-tool-pwd', type: 'password', class: 'text-field', autocomplete: 'off' });
+    const pwdInput = element('input', { id: 'fdsec-tool-pwd', type: 'password', class: 'text-field uk-input uk-password', autocomplete: 'off' });
     const pwdConfirmInput = mode === 'pack'
-      ? element('input', { id: 'fdsec-tool-pwd-confirm', type: 'password', class: 'text-field', autocomplete: 'off' })
+      ? element('input', { id: 'fdsec-tool-pwd-confirm', type: 'password', class: 'text-field uk-input uk-password', autocomplete: 'off' })
       : null;
     const obfCheck = mode === 'pack'
-      ? element('input', { id: 'fdsec-obfuscation-confirm', type: 'checkbox', class: 'boolean-check' })
+      ? element('input', { id: 'fdsec-obfuscation-confirm', type: 'checkbox', class: 'boolean-check uk-checkbox' })
       : null;
     const isExistingFdSec = Boolean(selectedFile && selectedFile.name.toLowerCase().endsWith('.fd-sec'));
     const repackCheck = mode === 'pack' && isExistingFdSec
-      ? element('input', { id: 'fdsec-repack-confirm', type: 'checkbox', class: 'boolean-check' })
+      ? element('input', { id: 'fdsec-repack-confirm', type: 'checkbox', class: 'boolean-check uk-checkbox' })
       : null;
     const namelessCheck = mode === 'pack'
-      ? element('input', { id: 'fdsec-nameless', type: 'checkbox', class: 'boolean-check' })
+      ? element('input', { id: 'fdsec-nameless', type: 'checkbox', class: 'boolean-check uk-checkbox' })
       : null;
 
     const runBtn = commandButton({
@@ -486,25 +490,28 @@ export function buildSourcePinUnlockDialog({
     onActivate: () => onCancel?.(),
   });
 
-  const form = element('form', {
-    class: 'confirm-dialog secure-dialog',
+  const form = dialogPanel({
+    tag: 'form',
+    className: 'confirm-dialog secure-dialog',
     role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': secureStrings.pinUnlockTitle,
-  }, [
-    element('h3', { class: 'block-heading' }, [
-      glyph('status.locked'),
-      element('span', { text: secureStrings.pinUnlockTitle }),
-    ]),
-    element('p', { class: 'explanation', text: fill(secureStrings.pinUnlockPrompt, { name: gate.label }) }),
-    element('p', { class: 'explanation', text: secureStrings.pinLocalLimitNote }),
-    pinInput ? element('div', { class: 'local-field' }, [
-      element('label', { for: 'source-pin-unlock-input', text: secureStrings.pinInputLabel }),
-      pinInput,
-    ]) : null,
-    errorLine,
-    element('div', { class: 'command-row' }, [unlockBtn, cancelBtn]),
-  ]);
+    ariaModal: 'true',
+    ariaLabel: secureStrings.pinUnlockTitle,
+    width: 'narrow',
+    body: [
+      element('h3', { class: 'block-heading' }, [
+        glyph('status.locked'),
+        element('span', { text: secureStrings.pinUnlockTitle }),
+      ]),
+      element('p', { class: 'explanation', text: fill(secureStrings.pinUnlockPrompt, { name: gate.label }) }),
+      element('p', { class: 'explanation', text: secureStrings.pinLocalLimitNote }),
+      pinInput ? element('div', { class: 'local-field' }, [
+        element('label', { for: 'source-pin-unlock-input', text: secureStrings.pinInputLabel }),
+        pinInput,
+      ]) : null,
+      errorLine,
+    ],
+    answers: [unlockBtn, cancelBtn],
+  });
 
   if (!unavailable && pinInput) {
     form.addEventListener('submit', async (event) => {
@@ -538,21 +545,21 @@ export function buildSourcePinManageDialog({
     id: 'source-pin-current',
     type: 'password',
     inputmode: 'numeric',
-    class: 'text-field',
+    class: 'text-field uk-input uk-password',
     autocomplete: 'off',
   }) : null;
   const newInput = element('input', {
     id: 'source-pin-new',
     type: 'password',
     inputmode: 'numeric',
-    class: 'text-field',
+    class: 'text-field uk-input uk-password',
     autocomplete: 'off',
   });
   const confirmInput = element('input', {
     id: 'source-pin-confirm',
     type: 'password',
     inputmode: 'numeric',
-    class: 'text-field',
+    class: 'text-field uk-input uk-password',
     autocomplete: 'off',
   });
   const errorLine = element('p', { class: 'local-note field-error', role: 'alert', hidden: true });
@@ -601,32 +608,35 @@ export function buildSourcePinManageDialog({
     onActivate: () => onCancel?.(),
   });
 
-  const form = element('form', {
-    class: 'confirm-dialog secure-dialog',
+  const form = dialogPanel({
+    tag: 'form',
+    className: 'confirm-dialog secure-dialog',
     role: 'dialog',
-    'aria-modal': 'true',
-    'aria-label': fill(secureStrings.pinManageTitle, { name: item.label }),
-  }, [
-    element('h3', { class: 'block-heading' }, [
-      glyph(hasPin ? 'status.locked' : 'status.locked--off'),
-      element('span', { text: fill(secureStrings.pinManageTitle, { name: item.label }) }),
-    ]),
-    element('p', { class: 'explanation', text: secureStrings.pinLocalLimitNote }),
-    currentInput ? element('div', { class: 'local-field' }, [
-      element('label', { for: 'source-pin-current', text: secureStrings.pinCurrentLabel }),
-      currentInput,
-    ]) : null,
-    element('div', { class: 'local-field' }, [
-      element('label', { for: 'source-pin-new', text: secureStrings.pinNewLabel }),
-      newInput,
-    ]),
-    element('div', { class: 'local-field' }, [
-      element('label', { for: 'source-pin-confirm', text: secureStrings.pinConfirmLabel }),
-      confirmInput,
-    ]),
-    errorLine,
-    element('div', { class: 'command-row' }, [saveBtn, removeBtn, cancelBtn]),
-  ]);
+    ariaModal: 'true',
+    ariaLabel: fill(secureStrings.pinManageTitle, { name: item.label }),
+    width: 'narrow',
+    body: [
+      element('h3', { class: 'block-heading' }, [
+        glyph(hasPin ? 'status.locked' : 'status.locked--off'),
+        element('span', { text: fill(secureStrings.pinManageTitle, { name: item.label }) }),
+      ]),
+      element('p', { class: 'explanation', text: secureStrings.pinLocalLimitNote }),
+      currentInput ? element('div', { class: 'local-field' }, [
+        element('label', { for: 'source-pin-current', text: secureStrings.pinCurrentLabel }),
+        currentInput,
+      ]) : null,
+      element('div', { class: 'local-field' }, [
+        element('label', { for: 'source-pin-new', text: secureStrings.pinNewLabel }),
+        newInput,
+      ]),
+      element('div', { class: 'local-field' }, [
+        element('label', { for: 'source-pin-confirm', text: secureStrings.pinConfirmLabel }),
+        confirmInput,
+      ]),
+      errorLine,
+    ],
+    answers: [saveBtn, removeBtn, cancelBtn],
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

@@ -20,12 +20,12 @@ const authorSite = 'https://sza.od.ua';
 
 // The help button (CONTEXT-HELP rule 2) stands at the reading-start side of the trailing group,
 // so every control already in the corner keeps its place.
-function header({ title, leading = [], trailing = [], strings, actions }) {
+function header({ title, titleDataKey = null, leading = [], trailing = [], strings, actions }) {
   const help = commandButton({ id: 'app.help', label: strings.help, glyphMeaning: 'app.help', iconOnly: true, onActivate: actions.openHelp });
-  return element('header', { class: 'app-header' }, [
+  return element('header', { class: 'app-header uk-page-header' }, [
     ...leading,
-    element('h1', { class: 'app-title', id: 'page-title', text: title }),
-    element('div', { class: 'header-end' }, [help, ...trailing]),
+    element('h1', { class: 'app-title uk-title', id: 'page-title', 'data-key': titleDataKey, text: title }),
+    element('div', { class: 'header-end uk-page-commands' }, [help, ...trailing]),
   ]);
 }
 
@@ -100,6 +100,9 @@ function workView(surface, scale, strings, actions) {
   return [
     header({
       title: strings[surface.titleKey],
+      // The window contract reads this window's title by the data-key `name` on the web (REMOTE-CONTROL
+      // window contract, section 1 and section 3); no other work screen carries it.
+      titleDataKey: surface.id === 'external-control' ? 'name' : null,
       leading: [
         commandButton({ id: 'nav.back', label: strings.back, glyphMeaning: 'nav.back', iconOnly: true, onActivate: backAction }),
         onServer ? exchangeMark({ size: 24, scale, label: strings.exchangeServer }) : null,
@@ -251,7 +254,7 @@ function resourceIndex(strings, language) {
   ];
   return aboutBlock('about-resources', strings.aboutResources, [
     element('ul', { class: 'plain-list about-resources' }, resources.map(([id, text, href]) =>
-      element('li', {}, [element('a', { id: `resource-${id}`, text, href })]),
+      element('li', {}, [element('a', { class: 'uk-link', id: `resource-${id}`, text, href })]),
     )),
   ]);
 }
@@ -266,10 +269,14 @@ function aboutPage(strings, settingsStrings, { appVersion, cachedCopy, diagnosti
       element('p', { class: 'about-author' }, [
         element('span', { class: 'about-author-name', text: authorName }),
         document.createTextNode(' - '),
-        element('a', { id: 'about-author-site', text: authorSite, href: authorSite }),
+        element('a', { class: 'uk-link ltr-token', id: 'about-author-site', dir: 'ltr', text: authorSite, href: authorSite }),
       ]),
     ]),
-    aboutBlock('about-version', strings.appVersion, [element('p', { text: appVersion ?? strings.appVersionUnpackaged })]),
+    aboutBlock('about-version', strings.appVersion, [
+      element('p', {}, [
+        appVersion ? element('bdi', { dir: 'ltr', text: appVersion }) : document.createTextNode(strings.appVersionUnpackaged),
+      ]),
+    ]),
     aboutBlock('about-license', strings.license, [element('p', { text: strings.licenseText })]),
     aboutBlock('about-privacy', strings.privacy, [element('p', { text: strings.privacyText })]),
     cachedCopyBlock(strings, cachedCopy, actions),
@@ -314,23 +321,23 @@ function settingsView(state, strings, settingsStrings, actions) {
       railItems.push(element('li', {}, [
         element('button', {
           type: 'button',
-          class: 'rail-item rail-action',
+          class: 'rail-item rail-action uk-nav-row',
           'data-command': 'settings.externalControl',
           onclick: actions.openExternalControl,
-        }, [glyph('nav.go-to'), element('span', { text: strings.externalControl })]),
+        }, [glyph('nav.go-to'), element('span', { class: 'uk-nav-caption', text: strings.externalControl })]),
       ]));
     }
     railItems.push(element('li', {}, [
       element('a', {
-        class: 'rail-item',
+        class: 'rail-item uk-nav-row',
         href: destination.route,
         'data-surface': destination.id,
         'aria-current': destination.id === surface.id ? 'page' : null,
-      }, [glyph(destination.glyph), element('span', { text: strings[destination.titleKey] })]),
+      }, [glyph(destination.glyph), element('span', { class: 'uk-nav-caption', text: strings[destination.titleKey] })]),
     ]));
   }
   const rail = element('nav', {
-    class: `settings-rail${drawerOpen ? ' is-open' : ''}`,
+    class: `settings-rail uk-rail${drawerOpen ? ' is-open' : ''}`,
     id: 'settings-rail',
     'aria-label': strings.menu,
   }, [
@@ -387,16 +394,16 @@ function settingsView(state, strings, settingsStrings, actions) {
           glyphMeaning: 'nav.menu',
           iconOnly: true,
           onActivate: actions.toggleDrawer,
-          attributes: { class: 'command command-ordinary command-icon drawer-toggle', 'aria-expanded': drawerOpen ? 'true' : 'false', 'aria-controls': 'settings-rail' },
+          attributes: { class: 'drawer-toggle', 'aria-expanded': drawerOpen ? 'true' : 'false', 'aria-controls': 'settings-rail' },
         }),
       ],
       strings,
       actions,
     }),
     settingsSearchBar({ query: settingsSearchQuery, strings, settingsStrings, capabilities, actions }),
-    element('div', { class: 'settings' }, [
+    element('div', { class: 'settings uk-shell' }, [
       rail,
-      element('main', { class: 'settings-page', id: 'main', 'data-surface': surface.id, 'aria-labelledby': 'settings-page-title' }, [
+      element('main', { class: 'settings-page uk-page', id: 'main', 'data-surface': surface.id, 'aria-labelledby': 'settings-page-title' }, [
         element('h2', { class: 'page-heading', id: 'settings-page-title', text: strings[surface.titleKey] }),
         ...page,
       ]),
@@ -407,8 +414,9 @@ function settingsView(state, strings, settingsStrings, actions) {
 // The notice of a newer version sits under the header of every screen, so the person learns of it wherever
 // they are; it changes nothing by itself, the button is the go-ahead. Absent while no update waits.
 function updateNotice(strings, text, actions) {
-  return element('div', { class: 'app-status', role: 'region', 'aria-label': strings.appStatusLabel }, [
-    element('p', { class: 'app-status-text', text }),
+  return element('div', { class: 'app-status uk-notice uk-notice-info', role: 'region', 'aria-label': strings.appStatusLabel }, [
+    glyph('app.info'),
+    element('p', { class: 'app-status-text uk-notice-text', text }),
     commandButton({ id: 'app.update', label: strings.updateNow, rank: 'primary', onActivate: actions.applyUpdate }),
   ]);
 }

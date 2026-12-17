@@ -16,6 +16,18 @@
         "application/x-7z-compressed": [".7z"],
         "application/vnd.rar": [".rar", ".cbr"]
       }
+    },
+    {
+      "action": "/#/exchange",
+      "accept": {
+        "application/x-fmsexch": [".fmsexch"]
+      }
+    },
+    {
+      "action": "/#/broadcasts",
+      "accept": {
+        "application/vnd.fms.bcast+json": [".fmsbcast"]
+      }
     }
   ],
   "share_target": {

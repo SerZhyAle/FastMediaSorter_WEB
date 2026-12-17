@@ -1,5 +1,6 @@
 import { halosAllowedForSlideshow } from '../app/letterbox-fill.js';
 import { formatTime } from '../app/media-player.js';
+import { findNextCompareImage } from '../app/photo-compare.js';
 import {
   computeEyeCropTransform,
   detectStereoProjection,
@@ -8,7 +9,7 @@ import {
 } from '../app/stereo-projection.js';
 import { createTextEditorSession } from '../app/text-editor.js';
 import { detectBinaryBytes } from '../app/text-reader.js';
-import { readerCommand } from '../app/viewer-keys.js';
+import { animationCommand, readerCommand } from '../app/viewer-keys.js';
 import { detectAnimatedImage, probeAnimationToMp4Support } from '../data/animation-mp4.js';
 import { decodeTextPreservingFormat } from '../data/capture-output.js';
 import { createDecodeCache } from '../data/decode-cache.js';
@@ -17,6 +18,7 @@ import { isPlatformPhotoName } from '../data/image-codecs.js';
 import { decodeJxlImage, isJxlName } from '../data/jxl-decoder.js';
 import { log } from '../data/log.js';
 import { commandButton, element, glyph, markUnavailable } from './components.js';
+import { createAnimationBar } from './animation-bar.js';
 import { openAnimationVideoDialog } from './animation-video-dialog.js';
 import { createDocumentReaderView } from './document-reader-view.js';
 import { openImageEditorModal } from './image-editor-view.js';
@@ -58,7 +60,7 @@ function leaveNativeFullscreen() {
   if (typeof exit === 'function') exit.call(document);
 }
 
-export function createViewerPane({ browser, sorter, slideshow, fileOps = null, wakeLock = null, backdropStore = null, slots, strings, editorStrings = null, readerStrings = null, getDecodeCacheBudgetMb = () => 0, captureStrings = null, ocrSession = null, ocrStrings = null, draftStore = null, allocator = null, chords, locale, format, copyText, onRequestTrashCurrent = null, onSendCurrent = null, sharingStrings = null, fdsec = null, secureStrings = null, onOpenSecureEntry = null, onForgetTabPassword = null }) {
+export function createViewerPane({ browser, sorter, slideshow, fileOps = null, wakeLock = null, backdropStore = null, slots, strings, compareStrings = null, editorStrings = null, readerStrings = null, getDecodeCacheBudgetMb = () => 0, captureStrings = null, ocrSession = null, ocrStrings = null, draftStore = null, allocator = null, chords, locale, format, copyText, onRequestTrashCurrent = null, onSendCurrent = null, onCompareWithNext = null, sharingStrings = null, fdsec = null, secureStrings = null, onOpenSecureEntry = null, onForgetTabPassword = null }) {
   const pane = element('section', { class: 'local-viewer', 'aria-label': strings.viewerLabel, hidden: true });
   const ocr = ocrSession && ocrStrings ? createViewerOcr(ocrSession, ocrStrings) : null;
   const decodeCache = createDecodeCache({ getBudgetMb: () => getDecodeCacheBudgetMb() });
@@ -85,6 +87,22 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
   let stage = null;
   let picture = null;
   let imageStereoGl = null;
+  const anim = createAnimationBar({
+    strings,
+    allocator,
+    onCanvasReady: ({ entry: animEntry, canvas: animCanvas, width, height }) => {
+      if (browser.current() !== animEntry || !stage || !stage.isConnected) return;
+      if (picture && picture !== animCanvas && picture.parentNode === stage) {
+        stage.replaceChild(animCanvas, picture);
+      } else if (!animCanvas.isConnected) {
+        stage.append(animCanvas);
+      }
+      picture = animCanvas;
+      browser.setNatural(width, height);
+      ocr?.attach(animCanvas, stage);
+      applyTransform();
+    },
+  });
   // Kept while the same file stays open, so a redraw (full screen, the go-to field) never restarts it.
   let player = null;
   let playerEntry = null;
@@ -161,7 +179,8 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     if (gesture && gesture.kind === 'drag' && browser.state.transform.zoom === null) {
       const dx = event.clientX - gesture.startX;
       const dy = event.clientY - gesture.startY;
-      if (Math.abs(dx) > swipeDistance && Math.abs(dx) > Math.abs(dy)) browser.navigate(dx < 0 ? 'next' : 'previous');
+      const rtl = document.documentElement.dir === 'rtl';
+      if (Math.abs(dx) > swipeDistance && Math.abs(dx) > Math.abs(dy)) browser.navigate((rtl ? dx > 0 : dx < 0) ? 'next' : 'previous');
     }
     gesture = pointers.size === 0 ? null : { kind: 'drag', startX: event.clientX, startY: event.clientY, moved: true };
   }
@@ -291,6 +310,10 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
       stage.replaceChildren(element('p', { class: 'viewer-message', role: 'status', text }));
     };
     if (entry.category === 'IMAGE') {
+      if (anim.isCanvasActiveFor(entry)) {
+        picture = anim.canvas;
+        return anim.canvas;
+      }
       // Asynchronous decoding: a large animated file never holds the frame while it opens.
       const image = element('img', { class: 'viewer-image', alt: entry.name, draggable: 'false', decoding: 'async', src: url });
       image.addEventListener('load', () => {
@@ -560,7 +583,7 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     const pos = fill(strings.positionOf, { n: state.index + 1, count: state.files.length });
     const dims = state.natural ? `${state.natural.width}x${state.natural.height}` : null;
     overlayNode.replaceChildren(
-      element('span', { class: 'viewer-overlay-name', text: entry.name }),
+      element('bdi', { class: 'viewer-overlay-name', dir: 'ltr', text: entry.name }),
       element('span', { class: 'viewer-overlay-pos', text: dims ? `${pos} | ${dims}` : pos }),
     );
   }
@@ -622,11 +645,11 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     const message = sorter.message();
     sortMessage.textContent = message ? fill(strings[message.key], message.values) : '';
     sortMessage.hidden = !message;
-    sortArea.replaceChildren(
+    sortArea.replaceChildren(...[
       toggle,
       sortMessage,
       !reason && sorter.state.panelOpen ? destinationsPanel({ sorter, strings, slots }) : null,
-    );
+    ].filter(Boolean));
     destOverlay.render({
       visible: Boolean(browser.current() && browser.state.settings?.destOverlay),
       writable: !reason,
@@ -673,6 +696,7 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     if (!entry) {
       activeModal?.close();
       activeModal = null;
+      anim.detach();
       dropTextEditor();
       dropDocReader();
       if (fullscreenElement() === pane) leaveNativeFullscreen();
@@ -690,10 +714,14 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     const isImage = entry.category === 'IMAGE';
     const isEditableText = Boolean(editorStrings && /\.(txt|md)$/iu.test(entry.name));
     const isAnimCandidate = isImage && /\.(gif|webp|png|apng)$/iu.test(entry.name);
-    const keptFocus = player && player.bar.contains(document.activeElement) ? document.activeElement : null;
+    const keptFocus = (player && player.bar.contains(document.activeElement)) || anim.bar.contains(document.activeElement)
+      ? document.activeElement
+      : null;
     if (stage) resize.unobserve(stage);
     stage = element('div', { class: 'viewer-stage' });
-    stage.append(letterbox.node, media(entry), imageStereoGl ? imageStereoGl.canvas : null, overlayNode, destOverlay.node, show.countdown);
+    if (!isAnimCandidate) anim.detach();
+    stage.append(...[letterbox.node, media(entry), imageStereoGl ? imageStereoGl.canvas : null, overlayNode, destOverlay.node, show.countdown].filter(Boolean));
+    if (isAnimCandidate) anim.attachEntry(entry, (item) => browser.ensureEntryFile(item));
     if (!docReaderView) ocr?.attach(isImage ? picture : null, stage);
     if (isImage) {
       stage.addEventListener('pointerdown', onPointerDown);
@@ -798,9 +826,29 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
           }
         })
       : null;
+    const starred = browser.isFavourite ? browser.isFavourite(entry) : false;
+    const starLabel = starred ? strings.unstarFile : strings.starFile;
+    const starBtn = commandButton({
+      id: 'viewer.toggleFavourite',
+      label: starLabel,
+      glyphMeaning: starred ? 'action.favorite' : 'action.favorite--off',
+      attributes: {
+        'aria-pressed': String(starred),
+        title: labelled(starLabel, 'toggleFavourite'),
+      },
+      onActivate: () => browser.toggleFavourite?.(entry),
+    });
+    let compareNextBtn = isImage && compareStrings && onCompareWithNext
+      ? button('compareNext', compareStrings.compareWithNext, () => onCompareWithNext(entry))
+      : null;
+    if (compareNextBtn && !findNextCompareImage(state.files, entry)) {
+      compareNextBtn = markUnavailable(compareNextBtn, compareStrings.compareNoNextPhoto);
+    }
     const controls = element('div', { class: 'viewer-controls command-row', role: 'toolbar', 'aria-label': strings.viewerLabel }, [
       button('previous', strings.previousFile, () => browser.navigate('previous')),
       button('next', strings.nextFile, () => browser.navigate('next')),
+      starBtn,
+      compareNextBtn,
       isImage ? button('zoomOut', strings.zoomOut, () => browser.zoomOut()) : null,
       isImage ? button('zoomIn', strings.zoomIn, () => browser.zoomIn()) : null,
       isImage ? button('fit', strings.zoomFit, () => browser.fit()) : null,
@@ -858,24 +906,25 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
         onActivate: () => browser.closeDecryptedContainer(),
       }),
     ]) : null;
-    pane.replaceChildren(
+    pane.replaceChildren(...[
       element('div', { class: 'viewer-caption' }, [
         element('span', { class: 'viewer-position', text: fill(strings.positionOf, { n: state.index + 1, count }) }),
-        element('span', { class: 'viewer-name', text: entry.name }),
+        element('bdi', { class: 'viewer-name', dir: 'ltr', text: entry.name }),
       ]),
       secureBanner,
       state.fullscreen === 'window' ? element('p', { class: 'viewer-note', text: strings.fullWindowReason }) : null,
       resumeNote,
       stage,
       player && playerEntry === entry ? player.bar : null,
+      isAnimCandidate ? anim.bar : null,
       controls,
-      ocr?.region ?? '',
+      ocr?.region ?? null,
       renameArea,
       infoArea,
       show.node,
       sortArea,
       state.jump ? jumpForm(count) : null,
-    );
+    ].filter(Boolean));
     drawOverlay();
     drawRename();
     drawInfo();
@@ -971,6 +1020,20 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
       else if (part === 'sorting') { if (browser.current()) drawSorting(); }
       else if (part === 'countdown') show.drawCountdown();
       else if (part === 'replay') replay();
+      else if (part === 'favourites') {
+        const currentEntry = browser.current();
+        const btn = pane.querySelector('[data-command="viewer.toggleFavourite"]');
+        if (currentEntry && btn) {
+          const starred = browser.isFavourite ? browser.isFavourite(currentEntry) : false;
+          const label = starred ? strings.unstarFile : strings.starFile;
+          btn.setAttribute('aria-pressed', String(starred));
+          btn.setAttribute('title', labelled(label, 'toggleFavourite'));
+          const cap = btn.querySelector('.command-caption');
+          if (cap) cap.textContent = label;
+          const oldGlyph = btn.querySelector('.glyph');
+          if (oldGlyph) oldGlyph.replaceWith(glyph(starred ? 'action.favorite' : 'action.favorite--off'));
+        }
+      }
       else if (part === 'slideshow') {
         syncSlideshow();
         if (browser.current()) show.draw();
@@ -1023,6 +1086,18 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     handleOcrKey(event) {
       return !activeModal && !renameOpen && !browser.state.infoOpen && Boolean(ocr?.handleKey(event));
     },
+    handleAnimationKey(event, { inList = false, target = null } = {}) {
+      if (activeModal || renameOpen || browser.state.infoOpen) return false;
+      const current = browser.current();
+      if (!anim.isReadyFor(current)) return false;
+      const command = animationCommand(event);
+      if (!command) return false;
+      if (command === 'animPlayPause') {
+        if (inList) return false;
+        if (target instanceof HTMLElement && ['BUTTON', 'A', 'SUMMARY'].includes(target.tagName)) return false;
+      }
+      return anim.runCommand(command);
+    },
     // The open file's player, or null when the open file is not video or audio.
     player() {
       return isPlayable(browser.current()) && playerEntry === browser.current() ? player : null;
@@ -1030,6 +1105,7 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     dispose() {
       ocr?.attach(null);
       activeModal?.close();
+      anim.dispose();
       dropDocReader();
       dropTextEditor();
       dropPlayer();

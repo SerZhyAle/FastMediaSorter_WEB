@@ -1,5 +1,5 @@
 import { classifyMediaUrl } from '../app/media-url.js';
-import { commandButton, element } from './components.js';
+import { commandButton, dialogPanel, element } from './components.js';
 
 // Open URL dialog (matrix row 78, F078; FMS_Win Main_Form.OpenUrl.vb).
 // Keeps lastUrl in memory only (passed in by caller) so credentials are never persisted.
@@ -8,7 +8,8 @@ export function buildOpenUrlDialog({ initialUrl = '', strings, onSubmit, onCance
   const input = element('input', {
     id: 'open-url-input',
     type: 'url',
-    class: 'text-field',
+    class: 'text-field uk-input',
+    dir: 'ltr',
     autocomplete: 'off',
     spellcheck: 'false',
     placeholder: 'https://example.com/video.mp4',
@@ -16,23 +17,28 @@ export function buildOpenUrlDialog({ initialUrl = '', strings, onSubmit, onCance
   });
   const errorLine = element('p', { id: 'open-url-error', class: 'field-error', role: 'alert', hidden: true });
 
-  const form = element('form', {
+  const form = dialogPanel({
+    tag: 'form',
     id: 'open-url-dialog',
-    class: 'file-ops-dialog open-url-dialog',
+    className: 'file-ops-dialog open-url-dialog',
     role: 'dialog',
-    'aria-label': strings.openUrlTitle,
-  }, [
-    element('h3', { class: 'block-heading', text: strings.openUrlTitle }),
-    element('div', { class: 'local-field' }, [
-      element('label', { for: 'open-url-input', text: strings.openUrlField }),
-      input,
-    ]),
-    errorLine,
-    element('div', { class: 'command-row' }, [
+    ariaModal: 'true',
+    ariaLabel: strings.openUrlTitle,
+    title: strings.openUrlTitle,
+    width: 'narrow',
+    body: [
+      element('div', { class: 'local-field' }, [
+        element('label', { for: 'open-url-input', text: strings.openUrlField }),
+        input,
+      ]),
+      errorLine,
+    ],
+    answers: [
       commandButton({ id: 'openUrl.cancel', label: strings.cancel, rank: 'secondary', onActivate: onCancel }),
       commandButton({ id: 'openUrl.play', label: strings.openUrlPlay, rank: 'primary', attributes: { type: 'submit' } }),
-    ]),
-  ]);
+    ],
+    onEscape: onCancel,
+  });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();

@@ -1,4 +1,4 @@
-import { choiceGroup, commandButton, element, markUnavailable } from './components.js';
+import { choiceGroup, commandButton, element, markUnavailable, noticeBar, openNativeDialog } from './components.js';
 import { stepAdvice } from './check-steps.js';
 import { qrPicture } from './qr-svg.js';
 import { hostSettingsSectionView, limitsSectionView, statementSectionView, statusMetricsView } from './admin-host-view.js';
@@ -34,9 +34,10 @@ function section(id, title, children) {
 
 function textField({ id, label, hint, type = 'text', autocomplete = 'off', value = '', inputmode }) {
   const hintId = hint ? `${id}-hint` : null;
+  const inputClass = type === 'password' ? 'text-field uk-input uk-password' : 'text-field uk-input';
   return element('div', { class: 'local-field admin-field' }, [
     element('label', { for: id, text: label }),
-    element('input', { id, type, class: 'text-field', autocomplete, spellcheck: 'false', value, inputmode, 'aria-describedby': hintId }),
+    element('input', { id, type, class: inputClass, autocomplete, spellcheck: 'false', value, inputmode, 'aria-describedby': hintId }),
     hint ? element('p', { class: 'explanation', id: hintId, text: hint }) : null,
   ]);
 }
@@ -44,14 +45,20 @@ function textField({ id, label, hint, type = 'text', autocomplete = 'off', value
 // What happened, then what to try one step at a time with Next step (item CY), the code under Details
 // (item DA). `shown` keys the step reached across a rebuild of the view.
 function message(container, { what, steps, code }, strings, shown = null) {
-  container.append(element('div', { class: 'admin-message', role: 'alert' }, [
-    element('p', { class: 'admin-message-what', text: what }),
-    stepAdvice({ message: shown, steps, className: 'admin-message-advice', command: 'admin.nextStep', nextLabel: strings.adminNextStep }),
-    element('details', { class: 'admin-message-details' }, [
-      element('summary', { text: strings.adminDetails }),
-      element('code', { text: code }),
-    ]),
-  ]));
+  container.append(noticeBar({
+    className: 'admin-message',
+    tone: 'warning',
+    glyphMeaning: 'status.warning',
+    role: 'alert',
+    children: [
+      element('p', { class: 'admin-message-what', text: what }),
+      stepAdvice({ message: shown, steps, className: 'admin-message-advice', command: 'admin.nextStep', nextLabel: strings.adminNextStep }),
+      element('details', { class: 'admin-message-details' }, [
+        element('summary', { text: strings.adminDetails }),
+        element('code', { dir: 'ltr', class: 'ltr-token', text: code }),
+      ]),
+    ],
+  }));
 }
 
 export function createAdminView({ session, strings, host, language, format, copyText }) {
@@ -94,30 +101,34 @@ export function createAdminView({ session, strings, host, language, format, copy
 
   // A modal confirmation naming the target and the consequence; Escape and Cancel keep everything.
   function confirmAction({ text, typeLogin = null, onConfirm }) {
-    const dialog = element('dialog', { class: 'admin-dialog', 'aria-labelledby': 'admin-dialog-text' });
-    const confirm = commandButton({ id: 'admin.confirm', label: strings.adminConfirm, rank: 'destructive' });
-    const cancel = commandButton({ id: 'admin.cancel', label: strings.adminCancel, rank: 'secondary', onActivate: () => dialog.close() });
+    let closeDialog = () => {};
     const typed = typeLogin ? textField({ id: 'admin-confirm-login', label: fill(strings.adminConfirmTypeLogin, { login: typeLogin }) }) : null;
-    confirm.addEventListener('click', () => {
-      if (typeLogin && dialog.querySelector('#admin-confirm-login').value.trim() !== typeLogin) {
-        dialog.querySelector('#admin-confirm-login').focus();
-        return;
-      }
-      dialog.close();
-      onConfirm();
+    const typedInput = typed ? typed.querySelector('#admin-confirm-login') : null;
+    const cancel = commandButton({ id: 'admin.cancel', label: strings.adminCancel, rank: 'secondary', onActivate: () => closeDialog() });
+    const confirm = commandButton({
+      id: 'admin.confirm',
+      label: strings.adminConfirm,
+      rank: 'destructive',
+      onActivate: () => {
+        if (typedInput && typedInput.value.trim() !== typeLogin) {
+          typedInput.focus();
+          return;
+        }
+        closeDialog();
+        onConfirm();
+      },
     });
-    dialog.append(
-      element('p', { id: 'admin-dialog-text', text }),
-      typed,
-      element('div', { class: 'command-row admin-actions' }, [cancel, confirm]),
-    );
-    dialog.addEventListener('close', () => {
-      dialog.remove();
-      update();
+    const handle = openNativeDialog({
+      root,
+      className: 'admin-dialog',
+      titleId: 'admin-dialog-text',
+      width: 'narrow',
+      initialFocus: typedInput || cancel,
+      onClose: () => update(),
+      body: [element('p', { id: 'admin-dialog-text', text }), typed],
+      answers: [cancel, confirm],
     });
-    root.append(dialog);
-    dialog.showModal();
-    (typed ? dialog.querySelector('#admin-confirm-login') : cancel).focus();
+    closeDialog = handle.close;
   }
 
   function signInView() {
@@ -126,7 +137,7 @@ export function createAdminView({ session, strings, host, language, format, copy
     const form = element('form', { class: 'admin-form', id: 'admin-signin-form', novalidate: true }, [
       element('p', { class: 'admin-destination', id: 'admin-destination' }, [
         element('span', { class: 'admin-caption', text: `${strings.adminDestination}: ` }),
-        element('strong', { text: host }),
+        element('strong', { dir: 'ltr', class: 'ltr-token', text: host }),
       ]),
       password,
       element('div', { class: 'command-row' }, [
@@ -193,8 +204,8 @@ export function createAdminView({ session, strings, host, language, format, copy
     if (once.kind === 'invitation') {
       rows.push(
         element('p', { class: 'explanation', text: strings.adminOneTimeNote }),
-        element('p', { class: 'admin-secret' }, [element('span', { class: 'admin-caption', text: `${strings.adminInvitationCode}: ` }), element('code', { text: once.code })]),
-        element('p', { class: 'admin-secret' }, [element('span', { class: 'admin-caption', text: `${strings.adminConnectionString}: ` }), element('code', { class: 'admin-wrap', text: once.connectionString })]),
+        element('p', { class: 'admin-secret' }, [element('span', { class: 'admin-caption', text: `${strings.adminInvitationCode}: ` }), element('code', { dir: 'ltr', class: 'ltr-token', text: once.code })]),
+        element('p', { class: 'admin-secret' }, [element('span', { class: 'admin-caption', text: `${strings.adminConnectionString}: ` }), element('code', { class: 'admin-wrap ltr-token', dir: 'ltr', text: once.connectionString })]),
         qrPicture(once.connectionString, strings.adminQrLabel) ?? element('p', { text: strings.adminQrTooLong }),
         element('div', { class: 'command-row' }, [
           commandButton({ id: 'admin.copyCode', label: strings.adminCopyCode, onActivate: () => copy(once.code) }),
@@ -206,7 +217,7 @@ export function createAdminView({ session, strings, host, language, format, copy
     } else {
       rows.push(
         element('p', { class: 'explanation', text: strings.adminOneTimePasswordNote }),
-        element('p', { class: 'admin-secret' }, [element('code', { text: once.password })]),
+        element('p', { class: 'admin-secret' }, [element('code', { dir: 'ltr', class: 'ltr-token', text: once.password })]),
         element('div', { class: 'command-row' }, [
           commandButton({ id: 'admin.copyPassword', label: strings.adminCopyPassword, onActivate: () => copy(once.password) }),
           commandButton({ id: 'admin.done', label: strings.adminDone, rank: 'primary', onActivate: () => { copyNote = ''; session.dismissOneTime(); } }),
@@ -264,7 +275,7 @@ export function createAdminView({ session, strings, host, language, format, copy
     });
     return section('admin-invitations', strings.adminInvitations, [
       form,
-      items.length ? element('ul', { class: 'admin-list' }, items) : element('p', { class: 'explanation', text: strings.adminNoInvitations }),
+      items.length ? element('ul', { class: 'admin-list uk-list-frame' }, items) : element('p', { class: 'explanation', text: strings.adminNoInvitations }),
     ]);
   }
 
@@ -386,9 +397,9 @@ export function createAdminView({ session, strings, host, language, format, copy
 
     return element('div', { class: 'admin-details', id: 'admin-details' }, [
       element('h3', { class: 'block-heading', text: strings.adminDevices }),
-      devices.length ? element('ul', { class: 'admin-list' }, devices) : element('p', { class: 'explanation', text: strings.adminNoDevices }),
+      devices.length ? element('ul', { class: 'admin-list uk-list-frame' }, devices) : element('p', { class: 'explanation', text: strings.adminNoDevices }),
       element('h3', { class: 'block-heading', text: strings.adminGrants }),
-      grants.length ? element('ul', { class: 'admin-list' }, grants) : element('p', { class: 'explanation', text: strings.adminNoGrants }),
+      grants.length ? element('ul', { class: 'admin-list uk-list-frame' }, grants) : element('p', { class: 'explanation', text: strings.adminNoGrants }),
       element('h3', { class: 'block-heading', text: strings.adminLimits }),
       limitsForm,
       element('h3', { class: 'block-heading', text: strings.adminResetTitle }),
@@ -437,7 +448,7 @@ export function createAdminView({ session, strings, host, language, format, copy
     });
     return section('admin-accounts', strings.adminAccounts, [
       form,
-      items.length ? element('ul', { class: 'admin-list' }, items) : element('p', { class: 'explanation', text: strings.adminNoAccounts }),
+      items.length ? element('ul', { class: 'admin-list uk-list-frame' }, items) : element('p', { class: 'explanation', text: strings.adminNoAccounts }),
     ]);
   }
 

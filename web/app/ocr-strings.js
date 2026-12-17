@@ -1,3 +1,5 @@
+import { getLoadedDomainStrings } from './locale-runtime.js';
+
 const ocrStrings = Object.freeze({
   en: Object.freeze({
     ocrTitle: 'OCR and translation',
@@ -230,5 +232,5 @@ const ocrStrings = Object.freeze({
 });
 
 export function getOcrStrings(language) {
-  return ocrStrings[language] ?? ocrStrings.en;
+  return getLoadedDomainStrings('ocr', language, ocrStrings);
 }

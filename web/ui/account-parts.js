@@ -1,4 +1,4 @@
-import { element } from './components.js';
+import { element, noticeBar } from './components.js';
 import { stepAdvice } from './check-steps.js';
 import { accountMessage } from '../app/account-messages.js';
 
@@ -43,12 +43,18 @@ export function messageBlock(shown, strings, language, { host = '', command = 'm
   const words = row
     ? { ...row, code: shown.detail ? `${row.code} - ${shown.detail}` : row.code }
     : { what: fill(strings[shown.key] ?? shown.key, shown.values), steps: [], code: shown.values?.code ?? '' };
-  return element('div', { class: 'account-message', role: 'alert' }, [
-    element('p', { class: 'account-message-what', text: words.what }),
-    stepAdvice({ message: shown, steps: words.steps, className: 'account-message-advice', command, nextLabel: strings.accountNextStep }),
-    words.code ? element('details', { class: 'account-message-details' }, [
-      element('summary', { text: strings.accountDetails }),
-      element('code', { text: words.code }),
-    ]) : null,
-  ]);
+  return noticeBar({
+    className: 'account-message',
+    tone: 'warning',
+    glyphMeaning: 'status.warning',
+    role: 'alert',
+    children: [
+      element('p', { class: 'account-message-what', text: words.what }),
+      stepAdvice({ message: shown, steps: words.steps, className: 'account-message-advice', command, nextLabel: strings.accountNextStep }),
+      words.code ? element('details', { class: 'account-message-details' }, [
+        element('summary', { text: strings.accountDetails }),
+        element('code', { dir: 'ltr', class: 'ltr-token', text: words.code }),
+      ]) : null,
+    ],
+  });
 }

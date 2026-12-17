@@ -10,11 +10,13 @@ import { openAuth, publicKeyLength, sealAuth } from './hpke.js';
 export const maxRecipients = 40;
 export const contentKeyLength = 32;
 export const commandMaxPayloadBytes = 65536;
+export const scheduleMaxPayloadBytes = 65536;
+export const ticketMaxPayloadBytes = 65536;
 
 const version = 1;
 const info = ascii('fmsx-e2e-v1');
 const wrappedKeyLength = contentKeyLength + 16;
-const contextPattern = /^(?:(?:access|grant|broadcast|command|command-result|settings):.+|clipboard)$/s;
+const contextPattern = /^(?:(?:access|grant|broadcast|command|command-result|schedule|schedule-result|settings|ticket|ticket-result):.+|clipboard|ticket-projects)$/s;
 
 export const boxContext = Object.freeze({
   access: (resourceId) => `access:${resourceId}`,
@@ -23,7 +25,12 @@ export const boxContext = Object.freeze({
   clipboard: 'clipboard',
   command: (requestId) => `command:${requestId}`,
   commandResult: (requestId) => `command-result:${requestId}`,
+  schedule: (requestId) => `schedule:${requestId}`,
+  scheduleResult: (requestId) => `schedule-result:${requestId}`,
   settings: (appId) => `settings:${appId}`,
+  ticket: (packetId) => `ticket:${packetId}`,
+  ticketResult: (packetId) => `ticket-result:${packetId}`,
+  ticketProjects: 'ticket-projects',
 });
 
 // Item DR shows every one of these as `sealed-failed`; the names are the vector file's.
@@ -52,12 +59,24 @@ export async function sealBox({ payload, context, sender, recipients }) {
     throw new RangeError('only the registering box of a grant addresses no device');
   }
   const isCommand = context.startsWith('command:') || context.startsWith('command-result:');
-  if (isCommand && recipients.length !== 1) {
-    throw new RangeError('a command box addresses exactly one recipient');
+  const isSchedule = context.startsWith('schedule:') || context.startsWith('schedule-result:');
+  const isTicketResult = context.startsWith('ticket-result:');
+  if ((isCommand || isSchedule || isTicketResult) && recipients.length !== 1) {
+    throw new RangeError(isTicketResult
+      ? 'a ticket verdict box addresses exactly one recipient'
+      : isSchedule
+        ? 'a schedule box addresses exactly one recipient'
+        : 'a command box addresses exactly one recipient');
   }
   const payloadBytes = utf8(JSON.stringify(payload));
   if (isCommand && payloadBytes.length > commandMaxPayloadBytes) {
     throw new RangeError('command payload exceeds 65536 bytes');
+  }
+  if (isSchedule && payloadBytes.length > scheduleMaxPayloadBytes) {
+    throw new RangeError('schedule payload exceeds 65536 bytes');
+  }
+  if (context.startsWith('ticket:') && payloadBytes.length > ticketMaxPayloadBytes) {
+    throw new RangeError('ticket payload exceeds 65536 bytes');
   }
   const associatedData = utf8(context);
   const contentKey = crypto.getRandomValues(new Uint8Array(contentKeyLength));

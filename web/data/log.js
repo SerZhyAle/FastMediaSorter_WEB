@@ -16,6 +16,17 @@ const encoder = new TextEncoder();
 const ring = [];
 let droppedBytes = 0;
 let ringBytes = 0;
+let consoleEnabled = true;
+
+export function setConsoleEnabled(enabled) {
+  const prev = consoleEnabled;
+  consoleEnabled = Boolean(enabled);
+  return prev;
+}
+
+export function isConsoleEnabled() {
+  return consoleEnabled;
+}
 
 function size(text) {
   return encoder.encode(`${text}\n`).length;
@@ -39,7 +50,9 @@ function remember(level, text) {
 function write(level, method, message) {
   const text = redactText(String(message));
   remember(level, text);
-  console[method](`${prefix}: ${text}`);
+  if (consoleEnabled) {
+    console[method](`${prefix}: ${text}`);
+  }
 }
 
 export const log = Object.freeze({

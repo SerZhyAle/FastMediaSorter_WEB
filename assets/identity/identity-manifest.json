@@ -36,11 +36,11 @@
     "background": "#EFF6FF",
     "sha256": "0e66a5b220130172a2fce42bb85673cbc5c50f0ffd617182f24897d71c5164bf"
   },
-  "generator": "py -3 tools/build-identity.py",
+  "generator": "py -3 scripts/build-identity.py",
   "renditions": [
     {
       "surface": "github.social-preview",
-      "path": "docs/assets/social-preview.png",
+      "path": "site/assets/social-preview.png",
       "format": "png",
       "width": 1280,
       "height": 640,
@@ -64,7 +64,7 @@
     },
     {
       "surface": "hub.card",
-      "path": "docs/assets/hub-card.svg",
+      "path": "site/assets/hub-card.svg",
       "format": "svg",
       "width": 96,
       "height": 96,
@@ -72,7 +72,7 @@
     },
     {
       "surface": "readme.head",
-      "path": "docs/assets/readme-head.svg",
+      "path": "site/assets/readme-head.svg",
       "format": "svg",
       "width": 64,
       "height": 64,
@@ -80,7 +80,7 @@
     },
     {
       "surface": "site.identity",
-      "path": "docs/assets/icon.svg",
+      "path": "site/assets/icon.svg",
       "format": "svg",
       "width": 128,
       "height": 128,
@@ -96,7 +96,7 @@
     },
     {
       "surface": "web.apple-touch",
-      "path": "docs/assets/apple-touch-icon.png",
+      "path": "site/assets/apple-touch-icon.png",
       "format": "png",
       "width": 180,
       "height": 180,
@@ -128,7 +128,7 @@
     },
     {
       "surface": "web.favicon-ico",
-      "path": "docs/assets/favicon-dark.ico",
+      "path": "site/assets/favicon-dark.ico",
       "format": "ico",
       "width": 48,
       "height": 48,
@@ -136,7 +136,7 @@
     },
     {
       "surface": "web.favicon-ico",
-      "path": "docs/assets/favicon.ico",
+      "path": "site/assets/favicon.ico",
       "format": "ico",
       "width": 48,
       "height": 48,
@@ -168,7 +168,7 @@
     },
     {
       "surface": "web.favicon-svg",
-      "path": "docs/assets/favicon.svg",
+      "path": "site/assets/favicon.svg",
       "format": "svg",
       "width": 16,
       "height": 16,
@@ -232,7 +232,7 @@
     },
     {
       "surface": "web.og-image",
-      "path": "docs/assets/og-image.png",
+      "path": "site/assets/og-image.png",
       "format": "png",
       "width": 1200,
       "height": 630,
@@ -248,7 +248,7 @@
     },
     {
       "surface": "web.pinned-tab",
-      "path": "docs/assets/pinned-tab.svg",
+      "path": "site/assets/pinned-tab.svg",
       "format": "svg",
       "width": 16,
       "height": 16,

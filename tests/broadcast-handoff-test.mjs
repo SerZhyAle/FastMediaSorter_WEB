@@ -11,6 +11,7 @@ import { createBroadcastPrepare } from '../web/app/broadcast-prepare.js';
 import { createPreparedStore, maxLivePrepared } from '../web/data/broadcast/prepared-store.js';
 import { decodeBarcode, encodeBarcode, linkText, readLink } from '../web/data/broadcast/descriptor-codec.js';
 import { fromBase64Url, toBase64Url, utf8 } from '../web/data/e2e/bytes.js';
+import { qrCode } from '../web/data/qr-code.js';
 
 const publicEndpoint = 'relay.example:443';
 const dayMs = 86400000;
@@ -220,11 +221,40 @@ await check('refusals: too large, garbage, unsealed, no key, expired pending, no
   assert.deepEqual(offline.availability(listed.entry), { playable: false, reason: 'not-connected' });
 });
 
-await check('scanning needs BarcodeDetector with qr_code and imports the code it reads', async () => {
-  const bare = createBroadcastImport({ player: playerOf(), account: accountOf(), scope: {}, canPlayKind: () => true });
-  assert.deepEqual(await bare.scanSupport(), { available: false, reason: 'no-barcode-detector' });
-  assert.equal((await bare.scanFrame({})).reason, 'no-barcode-detector');
+function renderQrImageData(text, scale = 4, quiet = 4) {
+  const qr = qrCode(text);
+  assert.ok(qr, 'QR matrix encoded');
+  const w = (qr.size + quiet * 2) * scale;
+  const data = new Uint8ClampedArray(w * w * 4);
+  for (let y = 0; y < w; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const mx = Math.floor(x / scale) - quiet;
+      const my = Math.floor(y / scale) - quiet;
+      const dark = mx >= 0 && my >= 0 && mx < qr.size && my < qr.size && qr.modules[my][mx];
+      const v = dark ? 0 : 255;
+      const idx = (y * w + x) * 4;
+      data[idx] = v;
+      data[idx + 1] = v;
+      data[idx + 2] = v;
+      data[idx + 3] = 255;
+    }
+  }
+  return { data, width: w, height: w };
+}
+
+await check('scanning works via local jsQR when BarcodeDetector is absent and via BarcodeDetector when present', async () => {
+  const disabled = createBroadcastImport({ player: playerOf(), account: accountOf(), scope: {}, localDecoder: null, canPlayKind: () => true });
+  assert.deepEqual(await disabled.scanSupport(), { available: false, reason: 'no-barcode-detector' });
+  assert.equal((await disabled.scanFrame({})).reason, 'no-barcode-detector');
+
   const barcode = await encodeBarcode(outward({ broadcastId: 'b-scan' }));
+  const localOnly = createBroadcastImport({ player: playerOf(), account: accountOf(), scope: {}, canPlayKind: () => true });
+  assert.deepEqual(await localOnly.scanSupport(), { available: true, reason: null });
+  const localRead = await localOnly.scanFrame(renderQrImageData(barcode));
+  assert.equal(localRead.ok, true);
+  assert.equal(localRead.entry.via, 'scan');
+  assert.equal(localRead.entry.id, 'b-scan');
+
   let codes = [];
   class BarcodeDetector {
     static async getSupportedFormats() {
@@ -234,7 +264,7 @@ await check('scanning needs BarcodeDetector with qr_code and imports the code it
       return codes;
     }
   }
-  const scanning = createBroadcastImport({ player: playerOf(), account: accountOf(), scope: { BarcodeDetector }, canPlayKind: () => true });
+  const scanning = createBroadcastImport({ player: playerOf(), account: accountOf(), scope: { BarcodeDetector }, localDecoder: null, canPlayKind: () => true });
   assert.deepEqual(await scanning.scanSupport(), { available: true, reason: null });
   assert.equal((await scanning.scanFrame({})).reason, 'no-code');
   codes = [{ rawValue: 'something else' }, { rawValue: barcode }];

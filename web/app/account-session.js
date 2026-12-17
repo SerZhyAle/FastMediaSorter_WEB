@@ -11,7 +11,7 @@ import {
   StreamEnded,
 } from '../data/account-stream.js';
 import { deviceKeys, e2eKeyOf, forgetEntry, keepStorage, loadEntry, loadToken, newDeviceId, saveEntry } from '../data/account-store.js';
-import { fingerprintHex, linkFor, readConnectionString, serverHandOnString } from '../data/connection-string.js';
+import { fingerprintHex, linkFor, maxFile, readConnectionFile, readConnectionString, serverHandOnString } from '../data/connection-string.js';
 import { createDataStream } from '../data/data-stream.js';
 import { encoderSupport } from '../data/broadcast/encoders.js';
 import { canPlay } from '../data/broadcast/media-sink.js';
@@ -353,6 +353,40 @@ export function createAccountSession({
     }
   }
 
+  function applyConnectionResult(result) {
+    state.notice = null;
+    if (!result.ok) {
+      if (result.reason === 'file-too-long') local('accountFileTooLarge');
+      else if (result.reason === 'file-lines') local('accountFileMultipleLines');
+      else if (result.reason === 'bad-utf8') local('accountFileInvalid');
+      else if (result.reason === 'newer-major') row('format-unsupported');
+      else if (result.reason === 'not-a-string') local(result.looks === 'share-code' ? 'accountLooksShareCode' : result.looks === 'url' ? 'accountLooksUrl' : 'accountNotString');
+      else local('accountStringDamaged', { code: result.reason });
+      changed();
+      return false;
+    }
+    const { fields } = result;
+    state.message = null;
+    if (fields.x !== host) {
+      invitation = null;
+      state.intake = Object.freeze({ x: fields.x, otherServer: true, link: linkFor(result.canonical, fields.x) });
+      changed();
+      return false;
+    }
+    invitation = fields.i ?? null;
+    state.intake = Object.freeze({
+      x: fields.x,
+      otherServer: false,
+      name: fields.n ?? '',
+      fpHex: fingerprintHex(fields.fp),
+      invitation: Boolean(fields.i),
+    });
+    if (fields.u) state.proposedLogin = fields.u;
+    state.form = fields.i ? 'register' : 'sign-in';
+    changed();
+    return true;
+  }
+
   return Object.freeze({
     state,
 
@@ -408,7 +442,12 @@ export function createAccountSession({
       },
       self() {
         if (!entry || !entryKeys) return null;
-        return Object.freeze({ deviceId: entry.deviceId, privateKey: entryKeys.privateKey, publicKey: entryKeys.publicKey });
+        return Object.freeze({
+          deviceId: entry.deviceId,
+          deviceName: entry.deviceName,
+          privateKey: entryKeys.privateKey,
+          publicKey: entryKeys.publicKey,
+        });
       },
       identity() {
         if (!entry) return null;
@@ -432,35 +471,31 @@ export function createAccountSession({
     // Reading a string fills the form and stops: no connection (item BN). It is used only on the server
     // whose page is open (WEB-BINDING page-served-by-the-server 4).
     readString(text) {
-      const result = readConnectionString(String(text ?? ''));
+      return applyConnectionResult(readConnectionString(String(text ?? '')));
+    },
+
+    async readFile(file) {
       state.notice = null;
-      if (!result.ok) {
-        if (result.reason === 'newer-major') row('format-unsupported');
-        else if (result.reason === 'not-a-string') local(result.looks === 'share-code' ? 'accountLooksShareCode' : result.looks === 'url' ? 'accountLooksUrl' : 'accountNotString');
-        else local('accountStringDamaged', { code: result.reason });
+      if (!file || typeof file.arrayBuffer !== 'function') {
+        local('accountFileInvalid');
         changed();
         return false;
       }
-      const { fields } = result;
-      state.message = null;
-      if (fields.x !== host) {
-        invitation = null;
-        state.intake = Object.freeze({ x: fields.x, otherServer: true, link: linkFor(result.canonical, fields.x) });
+      if (Number(file.size) > maxFile) {
+        local('accountFileTooLarge');
         changed();
         return false;
       }
-      invitation = fields.i ?? null;
-      state.intake = Object.freeze({
-        x: fields.x,
-        otherServer: false,
-        name: fields.n ?? '',
-        fpHex: fingerprintHex(fields.fp),
-        invitation: Boolean(fields.i),
-      });
-      if (fields.u) state.proposedLogin = fields.u;
-      state.form = fields.i ? 'register' : 'sign-in';
-      changed();
-      return true;
+      let bytes;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } catch (error) {
+        log.info(`connection file not read (${error && error.name})`);
+        local('accountFileUnreadable');
+        changed();
+        return false;
+      }
+      return applyConnectionResult(readConnectionFile(bytes));
     },
 
     clearInvitation() {

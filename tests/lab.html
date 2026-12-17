@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastMediaSorter for Web - UI/UX Test Lab</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --lab-bg: #f6f7f9;
+      --lab-surface: #ffffff;
+      --lab-border: #c9d1d9;
+      --lab-text: #1f2328;
+      --lab-muted: #57606a;
+      --lab-accent: #0969da;
+      --lab-pass: #1a7f37;
+      --lab-skip: #9a6700;
+      --lab-fail: #cf222e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --lab-bg: #0d1117;
+        --lab-surface: #161b22;
+        --lab-border: #30363d;
+        --lab-text: #e6edf3;
+        --lab-muted: #8b949e;
+        --lab-accent: #58a6ff;
+        --lab-pass: #3fb950;
+        --lab-skip: #d29922;
+        --lab-fail: #f85149;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--lab-bg);
+      color: var(--lab-text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0; font-size: 1.25rem; }
+    .lab-subtitle { margin: 0; color: var(--lab-muted); font-size: 0.9rem; }
+    .lab-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--lab-surface);
+      border: 1px solid var(--lab-border);
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+    .lab-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+    }
+    .lab-toolbar select,
+    .lab-toolbar button,
+    .lab-matrix button {
+      font: inherit;
+      padding: 4px 10px;
+      border: 1px solid var(--lab-border);
+      border-radius: 4px;
+      background: var(--lab-surface);
+      color: var(--lab-text);
+      cursor: pointer;
+    }
+    .lab-toolbar button.primary {
+      border-color: var(--lab-accent);
+      font-weight: 600;
+    }
+    .lab-toolbar button:disabled,
+    .lab-matrix button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .lab-workspace {
+      display: grid;
+      grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .lab-workspace { grid-template-columns: 1fr; }
+    }
+    .lab-panel {
+      background: var(--lab-surface);
+      border: 1px solid var(--lab-border);
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .lab-panel h2 {
+      margin: 0 0 8px 0;
+      font-size: 1rem;
+    }
+    .lab-matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    .lab-matrix th,
+    .lab-matrix td {
+      padding: 6px 6px;
+      border-bottom: 1px solid var(--lab-border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .lab-status {
+      font-family: ui-monospace, Consolas, monospace;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .lab-status[data-state="pass"] { color: var(--lab-pass); }
+    .lab-status[data-state="skip"] { color: var(--lab-skip); }
+    .lab-status[data-state="fail"] { color: var(--lab-fail); }
+    .lab-detail {
+      display: block;
+      color: var(--lab-muted);
+      font-size: 0.8rem;
+      word-break: break-word;
+    }
+    .lab-stage-wrap {
+      overflow: auto;
+      padding: 8px;
+      background: var(--lab-bg);
+      border: 1px solid var(--lab-border);
+      border-radius: 4px;
+    }
+    #lab-frame {
+      display: block;
+      inline-size: 1200px;
+      block-size: 760px;
+      border: 1px solid var(--lab-border);
+      background: var(--lab-surface);
+    }
+    .lab-logs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (max-width: 960px) {
+      .lab-logs { grid-template-columns: 1fr; }
+    }
+    pre {
+      margin: 0;
+      padding: 10px;
+      max-block-size: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.8rem;
+      background: var(--lab-bg);
+      border: 1px solid var(--lab-border);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>UI/UX Test Lab</h1>
+      <p class="lab-subtitle">Deterministic in-browser fixtures and scenario packs driving FastMediaSorter for Web through real DOM paths.</p>
+    </div>
+  </header>
+
+  <section class="lab-toolbar" aria-label="Lab controls">
+    <label class="lab-field" for="lab-pack">
+      <span>Pack</span>
+      <select id="lab-pack"></select>
+    </label>
+    <label class="lab-field" for="lab-width">
+      <span>Viewport width</span>
+      <select id="lab-width">
+        <option value="380">380 px (narrow)</option>
+        <option value="768">768 px (tablet)</option>
+        <option value="1200" selected>1200 px (desktop)</option>
+        <option value="1280">1280 px (wide)</option>
+      </select>
+    </label>
+    <label class="lab-field" for="lab-theme">
+      <span>Theme</span>
+      <select id="lab-theme">
+        <option value="light" selected>Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+    <button id="lab-run-all" type="button" class="primary">Run all</button>
+    <button id="lab-stop" type="button" disabled>Stop</button>
+  </section>
+
+  <main class="lab-workspace">
+    <section class="lab-panel" aria-label="Scenario matrix">
+      <h2>Scenario matrix</h2>
+      <table class="lab-matrix">
+        <thead>
+          <tr>
+            <th>Scenario</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="lab-matrix"></tbody>
+      </table>
+    </section>
+
+    <section class="lab-panel" aria-label="Application frame">
+      <h2>App under test</h2>
+      <div class="lab-stage-wrap">
+        <iframe id="lab-frame" title="FastMediaSorter for Web under test"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <section class="lab-logs" aria-label="Lab output">
+    <div class="lab-panel">
+      <h2>Step log</h2>
+      <pre id="lab-log">initializing..</pre>
+    </div>
+    <div class="lab-panel">
+      <h2>Smoke verdict</h2>
+      <pre id="results" aria-live="polite">running..</pre>
+    </div>
+  </section>
+
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>

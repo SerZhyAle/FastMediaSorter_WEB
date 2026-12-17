@@ -386,14 +386,15 @@ export function openImageEditorModal({
       onActivate: finishClose,
     });
     const promptDialog = element('section', {
-      class: 'confirm-dialog',
+      class: 'confirm-dialog uk-dialog',
       role: 'alertdialog',
       'aria-modal': 'true',
       'aria-label': es.editorUnsavedTitle,
+      'data-width': 'narrow',
     }, [
       element('h3', { class: 'block-heading', text: es.editorUnsavedTitle }),
       element('p', { class: 'explanation', text: es.editorUnsavedHint }),
-      element('div', { class: 'command-row' }, [cancelPromptBtn, savePromptBtn, discardPromptBtn]),
+      element('div', { class: 'command-row uk-answer-row' }, [cancelPromptBtn, savePromptBtn, discardPromptBtn]),
     ]);
     promptDialog.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
@@ -622,13 +623,13 @@ export function openImageEditorModal({
   ]);
 
   const modal = element('div', {
-    class: 'editor-modal',
+    class: 'editor-modal uk-dialog',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-label': isBlankCanvas ? es.blankCanvas : es.editImage,
   }, [
-    element('div', { class: 'editor-header' }, [
-      element('h2', { class: 'editor-title', text: isBlankCanvas ? es.blankCanvas : `${es.editImage}: ${file?.name || ''}` }),
+    element('div', { class: 'editor-header uk-dialog-caption' }, [
+      element('h2', { class: 'editor-title uk-dialog-title', text: isBlankCanvas ? es.blankCanvas : `${es.editImage}: ${file?.name || ''}` }),
       element('div', { class: 'command-row' }, [undoBtn, redoBtn, closeBtn]),
     ]),
     confirmHost,
@@ -640,7 +641,7 @@ export function openImageEditorModal({
     ]),
   ]);
 
-  const backdrop = element('div', { class: 'editor-modal-backdrop' }, [modal]);
+  const backdrop = element('div', { class: 'editor-modal-backdrop uk-dialog-overlay', 'data-open': '' }, [modal]);
   modal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();

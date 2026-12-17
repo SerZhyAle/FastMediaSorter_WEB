@@ -743,7 +743,7 @@ export function createVideoStreamPlayer({
     }
     if (mine !== generation) return;
     if (!resp.ok) {
-      fail(`http-${resp.status}`, { route: 'mse', retryable: false });
+      fail(`http-${resp.status}`, { route: 'mse', retryable: resp.status >= 500 || resp.status === 429 });
       return;
     }
     const manifestText = await resp.text();

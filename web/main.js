@@ -3,7 +3,8 @@ import { getPlayerStrings } from './app/player-strings.js';
 import { createLocalSecurity } from './app/local-security.js';
 import { getSecureStrings } from './app/secure-strings.js';
 import { getSettingsStrings } from './app/settings-strings.js';
-import { getStrings, languageNames } from './app/strings.js';
+import { getStrings } from './app/strings.js';
+import { applyDocumentLocale, isLocaleReady, languageNamesForShipped, loadLocalePack } from './app/locale-runtime.js';
 import { clipboardShortcutForFragment, entryRouteForFragment, settingsDestinations, streamTargetForFragment, surfaceById, surfaceForRoute, toolTargetForFragment } from './app/surfaces.js';
 import { formatDate, formatSize } from './app/browse.js';
 import { createLocalBrowser } from './app/local-browser.js';
@@ -15,18 +16,7 @@ import { createSlideshow } from './app/slideshow.js';
 import { createWakeLock } from './data/wake-lock.js';
 import { createBackdropStore } from './data/audio-backdrops.js';
 import { destinationCopySlot, destinationSlot, destinationSlots, effectiveCommandChords, viewerCommand } from './app/viewer-keys.js';
-import {
-  checkChordPolicy,
-  chordFromKeyEvent,
-  CONFIGURABLE_ACTIONS,
-  findConflict,
-  keyboardLockSupport,
-  loadInputBindings,
-  requestKeyboardLock,
-  resetInputBindings,
-  saveInputBindings,
-  SYSTEM_REMOTE_KEYS,
-} from './app/input-bindings.js';
+import { checkChordPolicy, chordFromKeyEvent, CONFIGURABLE_ACTIONS, findConflict, keyboardLockSupport, loadInputBindings, requestKeyboardLock, resetInputBindings, saveInputBindings, SYSTEM_REMOTE_KEYS } from './app/input-bindings.js';
 import { createGamepadRouter, isRemoteNavigationEvent, resolveRemoteKeyAction } from './app/gamepad-router.js';
 import { getRecoveryInfo } from './app/settings-backup.js';
 import { createSettingsActions } from './app/settings-actions.js';
@@ -57,6 +47,9 @@ import { adminSocketUrl } from './data/admin-stream.js';
 import { createAdminView } from './ui/admin-view.js';
 import { createAccountSession } from './app/account-session.js';
 import { getAccountStrings } from './app/account-strings.js';
+import { getQrStrings } from './app/qr-strings.js';
+import { routeLaunchedFiles } from './app/launch-router.js';
+import { getExternalControlStrings } from './app/external-control-strings.js';
 import { accountSocketUrl } from './data/account-stream.js';
 import { connectionStringFromFragment, originX } from './data/connection-string.js';
 import { createAccountView } from './ui/account-view.js';
@@ -66,6 +59,10 @@ import { createDirectorySession } from './app/directory.js';
 import { createClipboardSession } from './app/clipboard-session.js';
 import { createFolderSession } from './app/folder-session.js';
 import { createRemoteControlSession } from './app/remote-control-session.js';
+import { createScheduleSession } from './app/schedule-session.js';
+import { getScheduleStrings } from './app/schedule-strings.js';
+import { createTicketSession } from './app/ticket-session.js';
+import { getTicketStrings } from './app/ticket-strings.js';
 import { createBroadcastSession } from './app/broadcast-player.js';
 import { createBroadcastProducer } from './app/broadcast-producer.js';
 import { createBroadcastImport } from './app/broadcast-import.js';
@@ -114,6 +111,7 @@ const sizeOptions = sizeValues.map((value) => ({ value, key: sizeKeys[value] }))
 const hadPreferencesOnBoot = readValue('preferences', null) !== null;
 const hadLastScreenOnBoot = readValue('last-screen', null) !== null;
 let preferences = loadPreferences(pointerOnly, navigator.languages ?? [navigator.language]);
+let languageSwitchSeq = 0;
 let storageSettings = loadStorageSettings();
 let inputBindings = loadInputBindings();
 let welcomeState = loadWelcomeState();
@@ -223,6 +221,7 @@ const accountSession = createAccountSession({
       accountProducer?.leave();
       broadcastCast?.reset();
       if (accountFolder && accountFolder.state.phase !== 'idle') accountWork(accountFolder.close());
+      accountTicket?.reset();
       remoteCommandAnswers.clear();
     }
     accountView?.update();
@@ -232,10 +231,14 @@ const accountSession = createAccountSession({
 });
 // The account's devices and its clipboard on the server follow the same control stream.
 let accountRemoteControl = null;
+let accountSchedule = null;
+let accountTicket = null;
 const accountDirectory = createDirectorySession({
   control: accountSession.control,
   onChange: () => {
     accountRemoteControl?.directoryChanged();
+    accountSchedule?.directoryChanged();
+    accountTicket?.directoryChanged();
     accountBroadcast?.directoryChanged();
     accountView?.update();
     broadcastsView?.update();
@@ -256,6 +259,8 @@ const accountSettingsStandard = createSettingsStandardSession({
 // One folder of another device is open at a time (FMSWEB-0018), its tunnel under this session.
 const accountFolder = createFolderSession({ account: accountSession.control, directory: accountDirectory, onChange: () => accountView?.update() });
 accountRemoteControl = createRemoteControlSession({ account: accountSession.control, directory: accountDirectory, onChange: () => externalControlView?.update() });
+accountSchedule = createScheduleSession({ account: accountSession.control, directory: accountDirectory, onChange: () => accountView?.update() });
+accountTicket = createTicketSession({ account: accountSession.control, directory: accountDirectory, onChange: () => accountView?.update() });
 // One broadcast of the account plays at a time, in one media element that outlives every rebuilt frame.
 const broadcastMedia = createBroadcastMedia();
 accountBroadcast = createBroadcastSession({
@@ -292,11 +297,15 @@ accountSession.attach({
     await accountClipboard.online();
     accountSettingsStandard.online();
     accountRemoteControl.online();
+    accountSchedule.online();
+    accountTicket.online();
     await runPendingClipboardShortcut();
   },
   offline: () => {
     remoteCommandAnswers.clear();
     accountRemoteControl.offline();
+    accountSchedule.offline();
+    accountTicket.offline();
     accountDirectory.offline();
     accountClipboard.offline();
     accountSettingsStandard.offline();
@@ -305,15 +314,19 @@ accountSession.attach({
   message: (message) => {
     accountDirectory.message(message);
     accountRemoteControl.message(message);
+    accountSchedule.message(message);
+    accountProducer.message(message);
     broadcastCast.message(message);
   },
 });
 
 function applyRoot() {
-  html.lang = preferences.language;
+  applyDocumentLocale(document, preferences.language);
   html.dataset.theme = resolveTheme(preferences.theme, darkQuery.matches);
   html.dataset.inputProfile = preferences.inputProfile;
+  html.dataset.ukProfile = preferences.inputProfile === 'pointer' ? 'compact' : 'ordinary';
   html.style.setProperty('--ui-scale', String(preferences.size));
+  html.style.setProperty('--uk-scale', String(preferences.size));
   html.style.setProperty('--thumb-size', thumbnailTierRem[storageSettings.thumbnailSizeTier] ?? '8rem');
 }
 
@@ -500,6 +513,7 @@ function accountWork(promise) {
 // The account block opens the exchange screen, above the administration entry. A broadcast plays only while
 // that screen or the broadcasts screen is shown.
 function mountAccount(strings) {
+  accountView?.dispose?.();
   accountView = null;
   if (surface.id !== 'exchange') {
     if (surface.id !== 'broadcasts' && accountBroadcast.state.phase !== 'idle') accountBroadcast.stop();
@@ -511,16 +525,21 @@ function mountAccount(strings) {
     directory: accountDirectory,
     clipboard: accountClipboard,
     settingsStandard: accountSettingsStandard,
+    schedule: accountSchedule,
+    scheduleStrings: getScheduleStrings(preferences.language),
+    ticket: accountTicket,
+    ticketStrings: getTicketStrings(preferences.language),
     folder: accountFolder,
     broadcast: accountBroadcast,
     broadcastMedia,
-    strings: { ...strings, ...getAccountStrings(preferences.language) },
+    strings: { ...strings, ...getAccountStrings(preferences.language), ...getQrStrings(preferences.language) },
     host: pageServer,
     language: preferences.language,
     copyText,
     shareText,
     canShare: canShareText(),
     shortcutInfo: () => ({ ...clipboardShortcutSupport(window), canInstall: Boolean(installPrompt) }),
+    fileHandlingInfo: () => fileHandlingSupport(window),
     installApp: async () => {
       if (!installPrompt) return;
       const prompt = installPrompt;
@@ -536,6 +555,7 @@ function mountAccount(strings) {
 // "My broadcasts" (FMSWEB-0035): aggregated device broadcasts from the connected exchange account, with
 // explicit on-demand refresh and player handover.
 function mountBroadcasts(strings) {
+  broadcastsView?.dispose?.();
   broadcastsView = null;
   if (surface.id !== 'broadcasts') return;
   accountBroadcast.setVisible(document.visibilityState === 'visible');
@@ -544,25 +564,27 @@ function mountBroadcasts(strings) {
     directory: accountDirectory,
     broadcast: accountBroadcast,
     broadcastMedia,
-    strings: { ...strings, ...getAccountStrings(preferences.language) },
+    strings: { ...strings, ...getAccountStrings(preferences.language), ...getQrStrings(preferences.language) },
     language: preferences.language,
     producer: accountProducer,
     prepared: broadcastPrepare,
     imports: broadcastImport,
     cast: broadcastCast,
+    fileHandlingInfo: () => fileHandlingSupport(window),
     onNavigateExchange: () => actions.goExchange(),
   });
   root.querySelector('#main').append(broadcastsView.root);
 }
 
 function mountExternalControl(strings) {
+  externalControlView?.dispose?.();
   externalControlView = null;
   if (surface.id !== 'external-control') return;
   externalControlView = createExternalControlView({
     account: accountSession,
     session: accountRemoteControl,
     answers: remoteCommandAnswers,
-    strings: { ...strings, ...getAccountStrings(preferences.language) },
+    strings: { ...strings, ...getAccountStrings(preferences.language), ...getExternalControlStrings(preferences.language) },
     host: pageServer,
     language: preferences.language,
   });
@@ -658,7 +680,12 @@ function mountStreams() {
     return;
   }
   if (!streamsSession) {
-    streamsSession = createStreamsSession({ getGlobalLanguage: () => preferences.language, onChange: () => streamsView?.update() });
+    streamsSession = createStreamsSession({
+      getGlobalLanguage: () => preferences.language,
+      productVersion: build ?? 'dev',
+      copyText,
+      onChange: () => streamsView?.update(),
+    });
     streamsSession.init().catch((error) => log.warn(`streams init failed (${error && error.name})`));
   }
   const targetChannel = streamTargetForFragment(location.hash);
@@ -800,7 +827,7 @@ async function refreshStorageStats({ updateDomOnly = false } = {}) {
 
 function render({ moveFocus = false, updateRoot = false } = {}) {
   rememberSettingsViewport();
-  if (updateRoot) applyRoot();
+  applyRoot();
   const strings = { ...getStrings(preferences.language), ...getOcrStrings(preferences.language) };
   const settingsStrings = getSettingsStrings(preferences.language);
   const key = moveFocus ? null : focusKey(document.activeElement);
@@ -808,7 +835,7 @@ function render({ moveFocus = false, updateRoot = false } = {}) {
     surface,
     destinations: settingsDestinations,
     preferences,
-    languageNames,
+    languageNames: languageNamesForShipped(),
     sizeOptions,
     drawerOpen,
     diagnosticNote: diagnosticNote(strings),
@@ -884,6 +911,18 @@ async function toggleHelp(node) {
   });
 }
 
+function loadLanguageAndRender(language) {
+  const seq = ++languageSwitchSeq;
+  if (isLocaleReady(language)) {
+    render({ updateRoot: true });
+    return;
+  }
+  loadLocalePack(language).then(() => {
+    if (seq !== languageSwitchSeq) return;
+    render({ updateRoot: true });
+  });
+}
+
 function updatePreferences(change) {
   preferences = { ...preferences, ...change };
   savePreferences(preferences);
@@ -894,6 +933,7 @@ function reloadSettingsFromStore() {
   preferences = loadPreferences(pointerOnly, navigator.languages ?? [navigator.language]);
   storageSettings = loadStorageSettings();
   inputBindings = loadInputBindings();
+  if (!isLocaleReady(preferences.language)) loadLanguageAndRender(preferences.language);
 }
 
 function isEditableNode(node) {
@@ -996,7 +1036,9 @@ const actions = {
     updatePreferences({ theme });
   },
   setLanguage(language) {
-    updatePreferences({ language });
+    preferences = { ...preferences, language };
+    savePreferences(preferences);
+    loadLanguageAndRender(language);
   },
   setInputProfile(inputProfile) {
     updatePreferences({ inputProfile });
@@ -1428,6 +1470,7 @@ if (location.hash === '' || location.hash === '#' || location.hash === '#/') {
   history.replaceState(null, '', last.route);
 }
 route();
+if (!isLocaleReady(preferences.language)) loadLanguageAndRender(preferences.language);
 diagnosticsSession.init()
   .then(() => {
     if (surface.id === 'settings.diagnostics') render();
@@ -1435,9 +1478,12 @@ diagnosticsSession.init()
   .catch((error) => log.warn(`diagnostics init failed (${error && error.name})`));
 registerFileLaunchConsumer(({ files }) => {
   welcomeOpen = false;
-  ensureLocalBrowser();
-  if (surface.id !== 'local') location.hash = '#/local';
-  localBrowser.openLaunchedFiles(files, getStrings(preferences.language).localFiles);
+  routeLaunchedFiles({
+    files,
+    openExchangeFile: async (file) => { if (surface.id !== 'exchange') location.hash = '#/exchange'; await accountSession.readFile(file); },
+    openBroadcastFile: async (file) => { if (surface.id !== 'broadcasts') location.hash = '#/broadcasts'; await broadcastImport.importFile(file); },
+    openLocalFiles: (localFiles) => { ensureLocalBrowser(); if (surface.id !== 'local') location.hash = '#/local'; localBrowser.openLaunchedFiles(localFiles, getStrings(preferences.language).localFiles); },
+  }).catch((error) => log.warn(`launched file routing failed (${error && error.name})`));
 });
 accountWork(clearClipboardFiles());
 accountWork(accountSession.start());

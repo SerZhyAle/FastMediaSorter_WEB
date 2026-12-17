@@ -107,9 +107,9 @@ const replyCodes = Object.freeze({
     uk: 'Логін не прийнято: від 3 до 64 символів - малі латинські літери, цифри, крапка, підкреслення й дефіс.',
   },
   'weak-password': {
-    en: 'The password was not accepted: it does not meet the rules.',
-    ru: 'Пароль не принят: он не соответствует правилам.',
-    uk: 'Пароль не прийнято: він не відповідає правилам.',
+    en: 'The password was not accepted: use at least 10 characters, with capital and small Latin letters and digits.',
+    ru: 'Пароль не принят: нужно не меньше 10 знаков - заглавные и строчные латинские буквы и цифры.',
+    uk: 'Пароль не прийнято: потрібно щонайменше 10 символів - великі й малі латинські літери та цифри.',
   },
   'not-found': {
     en: 'It was not found on the server. It may have been removed already.',

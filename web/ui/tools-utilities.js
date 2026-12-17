@@ -748,6 +748,7 @@ export function renderMiniGamePanel({
     }
     const grid = element('div', {
       class: `tools-game-grid skin-${settings.miniGameSkin}`,
+      dir: 'ltr',
       role: 'grid',
       'aria-label': toolsStrings.gameHeading,
     }, cells);
@@ -812,7 +813,7 @@ export function renderMiniGamePanel({
       grid,
       element('div', { class: 'tools-dpad' }, [
         commandButton({ id: 'tools.gameUp', label: toolsStrings.gameUp, onActivate: () => applyMove('up') }),
-        element('div', { class: 'command-row' }, [
+        element('div', { class: 'command-row', dir: 'ltr' }, [
           commandButton({ id: 'tools.gameLeft', label: toolsStrings.gameLeft, onActivate: () => applyMove('left') }),
           commandButton({ id: 'tools.gameSkip', label: toolsStrings.gameSkipTurn, rank: 'secondary', onActivate: () => applyMove('skip') }),
           commandButton({ id: 'tools.gameRight', label: toolsStrings.gameRight, onActivate: () => applyMove('right') }),

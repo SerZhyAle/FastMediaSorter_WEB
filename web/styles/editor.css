@@ -12,8 +12,10 @@
   padding: var(--group-gap);
 }
 
+.editor-modal.uk-dialog,
 .editor-modal {
   inline-size: min(100%, 64rem);
+  width: min(100%, 64rem);
   max-block-size: calc(100vh - 2 * var(--group-gap));
   overflow: auto;
   background: var(--surface-window);
@@ -95,6 +97,7 @@
   border-radius: 2px;
   padding: 0;
 }
+/* Physical sides on purpose: crop handles map directly to image canvas coordinates in both LTR and RTL. */
 .editor-crop-handle[data-handle='nw'] { top: -7px; left: -7px; cursor: nwse-resize; }
 .editor-crop-handle[data-handle='n'] { top: -7px; left: calc(50% - 7px); cursor: ns-resize; }
 .editor-crop-handle[data-handle='ne'] { top: -7px; right: -7px; cursor: nesw-resize; }

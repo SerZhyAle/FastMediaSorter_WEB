@@ -1,13 +1,14 @@
 // Page shell test (ticket S0028). Static ES module: checks the shared modules directly, then the
 // real page in a same-origin frame. A PASS requires every declared check to have executed.
 
-import { missingKeys, getStrings } from '../web/app/strings.js';
+import { missingKeys, getStrings, languageNames } from '../web/app/strings.js';
 import { normalizePreferences, resolveTheme, preferredLanguage } from '../web/app/preferences.js';
+import { PORTFOLIO_LOCALES, SHIPPED_LOCALES, isRtlLanguage } from '../web/app/locale-runtime.js';
 import { buildFrame, updateCachedCopy } from '../web/ui/shell.js';
 import { settingsDestinations, surfaceById } from '../web/app/surfaces.js';
-import { booleanRow, commandButton, exchangeMark, markUnavailable, topicGroup } from '../web/ui/components.js';
+import { booleanRow, commandButton, dataList, dialogPanel, exchangeMark, glyph, markUnavailable, noticeBar, openNativeDialog, settingRow, topicGroup } from '../web/ui/components.js';
 
-const declaredChecks = 21;
+const declaredChecks = 26;
 const smokeClock = 'real'; // Edge needs the DevTools observation path.
 const results = document.getElementById('results');
 const lines = [];
@@ -49,6 +50,15 @@ function navigate(win, hash) {
   });
 }
 
+async function waitFor(probe, what) {
+  for (let tries = 0; tries < 100; tries += 1) {
+    const value = probe();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
 async function run() {
   await check('every string exists in EN, RU and UK', () => {
     const missing = missingKeys();
@@ -56,7 +66,7 @@ async function run() {
   });
 
   await check('unknown saved preferences fall back to safe values', () => {
-    const values = normalizePreferences({ language: 'de', theme: 'neon', size: 0.5, inputProfile: 'pen' }, false);
+    const values = normalizePreferences({ language: 'xx', theme: 'neon', size: 0.5, inputProfile: 'pen' }, false);
     assertEqual(JSON.stringify(values), '{"language":"en","theme":"system","inputProfile":"touch","size":1,"enableFeedback":false}', 'fallback');
   });
 
@@ -67,7 +77,29 @@ async function run() {
   });
 
   await check('the first shipped browser language is chosen', () => {
-    assertEqual(preferredLanguage(['de-DE', 'uk-UA', 'en']), 'uk', 'language');
+    assertEqual(preferredLanguage(['xx-YY', 'uk-UA', 'en']), 'uk', 'language');
+    assertEqual(preferredLanguage(['de-DE', 'uk-UA', 'en']), 'de', 'german language');
+  });
+
+  await check('all 13 portfolio languages are shipped, auto-detected, and normalized safely', () => {
+    assertEqual(SHIPPED_LOCALES.length, 13, '13 shipped locales');
+    assertEqual(
+      JSON.stringify(SHIPPED_LOCALES),
+      JSON.stringify(PORTFOLIO_LOCALES.map((item) => item.code)),
+      'shipped matches portfolio order',
+    );
+    for (const { code, nativeName, rtl } of PORTFOLIO_LOCALES) {
+      assertEqual(languageNames[code], nativeName, `${code} native name`);
+      assertEqual(isRtlLanguage(code), rtl, `${code} RTL flag`);
+      assertEqual(normalizePreferences({ language: code }).language, code, `${code} normalized`);
+    }
+    const tags = ['en-US', 'ru-RU', 'uk-UA', 'de-DE', 'it-IT', 'es-ES', 'fr-FR', 'pt-BR', 'ar-EG', 'hi-IN', 'bn-BD', 'ur-PK', 'zh-Hans'];
+    for (const tag of tags) {
+      const expected = tag.split('-')[0];
+      assertEqual(preferredLanguage(['xx-YY', tag, 'en']), expected, `auto-detect ${tag}`);
+    }
+    assertEqual(preferredLanguage(['xx-YY', 'zz-AA']), 'en', 'unknown browser tags fall back to en');
+    assertEqual(normalizePreferences({ language: 'xx' }).language, 'en', 'unknown saved language falls back to en');
   });
 
   const host = document.getElementById('components');
@@ -191,6 +223,7 @@ async function run() {
 
   localStorage.removeItem('fms-web.preferences');
   localStorage.removeItem('fms-web.last-screen');
+  localStorage.removeItem('fms-web.welcome-state');
   let win = await loadPage('#/');
   let doc = win.document;
 
@@ -198,6 +231,19 @@ async function run() {
     const routes = [...doc.querySelectorAll('.entries a.entry')].map((entry) => entry.getAttribute('href'));
     assertEqual(routes.join(' '), '#/local #/exchange #/broadcasts #/notes #/capture #/ocr #/streams #/tools #/cloud', 'entries in order');
     assert(doc.querySelector('[data-command="app.settings"]'), 'settings button in header');
+  });
+
+  await check('the welcome wizard lists all 13 languages by native name', () => {
+    const card = doc.getElementById('welcome-card');
+    assert(card, 'welcome card shown on fresh profile');
+    for (const { code, nativeName } of PORTFOLIO_LOCALES) {
+      const radio = doc.getElementById(`welcome-language-${code}`);
+      const label = doc.querySelector(`label[for="welcome-language-${code}"]`);
+      assert(radio, `welcome language ${code} input`);
+      assert(label, `welcome language ${code} label`);
+      assertEqual(label.getAttribute('lang'), code, `welcome ${code} lang attr`);
+      assertEqual(label.querySelector('span')?.textContent, nativeName, `welcome ${code} native name`);
+    }
   });
 
   await navigate(win, '#/exchange');
@@ -251,6 +297,40 @@ async function run() {
       .filter((node) => node.children.length === 0 && english.includes(node.textContent) && !getStrings('uk').appName.includes(node.textContent));
     assertEqual(leftovers.length, 0, `English left: ${leftovers.map((node) => node.textContent).join(' | ')}`);
     assert(doc.getElementById('language-uk').checked, 'choice kept');
+  });
+
+  await check('Settings > General lists all 13 native names and switches live to on-demand LTR (de) and RTL (ar, ur) packs', async () => {
+    for (const { code, nativeName } of PORTFOLIO_LOCALES) {
+      const radio = doc.getElementById(`language-${code}`);
+      const label = doc.querySelector(`label[for="language-${code}"]`);
+      assert(radio, `settings language ${code} input`);
+      assert(label, `settings language ${code} label`);
+      assertEqual(label.getAttribute('lang'), code, `settings ${code} lang attr`);
+      assertEqual(label.querySelector('span')?.textContent, nativeName, `settings ${code} native name`);
+    }
+
+    doc.getElementById('language-de').click();
+    await waitFor(() => doc.documentElement.lang === 'de' && doc.getElementById('page-title')?.textContent === 'Einstellungen', 'de pack load');
+    assertEqual(doc.documentElement.dir, 'ltr', 'de dir');
+    assertEqual(JSON.parse(localStorage.getItem('fms-web.preferences')).language, 'de', 'de stored');
+    assert(doc.getElementById('language-de').checked, 'de checked');
+    assertEqual(win.SzaUiKit?.strings?.de?.['Закрыть'], 'Schließen', 'de uikit string');
+
+    doc.getElementById('language-ar').click();
+    await waitFor(() => doc.documentElement.lang === 'ar' && doc.getElementById('page-title')?.textContent === 'الإعدادات', 'ar pack load');
+    assertEqual(doc.documentElement.dir, 'rtl', 'ar dir');
+    assertEqual(JSON.parse(localStorage.getItem('fms-web.preferences')).language, 'ar', 'ar stored');
+    assert(doc.getElementById('language-ar').checked, 'ar checked');
+    assertEqual(win.SzaUiKit?.strings?.ar?.['Закрыть'], 'إغلاق', 'ar uikit string');
+
+    doc.getElementById('language-ur').click();
+    await waitFor(() => doc.documentElement.lang === 'ur' && doc.getElementById('page-title')?.textContent === 'ترتیبات', 'ur pack load');
+    assertEqual(doc.documentElement.dir, 'rtl', 'ur dir');
+    assertEqual(JSON.parse(localStorage.getItem('fms-web.preferences')).language, 'ur', 'ur stored');
+    assert(doc.getElementById('language-ur').checked, 'ur checked');
+
+    doc.getElementById('language-uk').click();
+    await waitFor(() => doc.documentElement.lang === 'uk' && doc.documentElement.dir === 'ltr', 'restore uk');
   });
 
   await check('an explicit theme applies at once and persists', () => {
@@ -368,8 +448,38 @@ async function run() {
     assertEqual(doc.querySelector('main').dataset.surface, 'local', 'work screen shown');
   });
 
+  await check('Sza.UiKit.Web custom elements, UK strings, and bridged --uk-* tokens work on the live page', () => {
+    assert(win.customElements.get('sza-copy'), 'sza-copy defined');
+    assert(win.customElements.get('sza-menu'), 'sza-menu defined');
+    assert(win.customElements.get('sza-dialog'), 'sza-dialog defined');
+    assertEqual(win.SzaUiKit?.strings?.uk?.['Копировать'], 'Копіювати', 'Ukrainian kit string registered');
+    const style = win.getComputedStyle(doc.documentElement);
+    assert(style.getPropertyValue('--uk-surface-window').trim().length > 0, '--uk-surface-window resolved');
+    assert(style.getPropertyValue('--uk-scale').trim().length > 0, '--uk-scale resolved');
+  });
+
+  await check('Sza.UiKit.Web shared primitives render with .uk-* classes and kit glyph masks', () => {
+    const icon = glyph('app.help');
+    assert(icon.classList.contains('gi') && icon.classList.contains('gi-app-help'), 'kit glyph classes applied');
+    const notice = noticeBar({ tone: 'info', text: 'Kit notice' });
+    const row = settingRow({ id: 'smoke-row', label: 'Setting', control: document.createElement('input') });
+    const list = dataList({ columns: [{ label: 'Name' }], rows: [{ selected: true, cells: ['Row'] }] });
+    const panel = dialogPanel({ title: 'Panel', body: [notice, row, list], answers: [commandButton({ id: 'smoke.ok', label: 'OK' })] });
+    host.append(panel);
+    try {
+      assert(panel.classList.contains('uk-dialog') && panel.querySelector('.uk-notice') && panel.querySelector('.uk-row') && panel.querySelector('table.uk-list'), 'kit classes rendered');
+      const dlgHandle = openNativeDialog({ root: host, title: 'Native', body: [], answers: [commandButton({ id: 'smoke.close', label: 'Close' })] });
+      assert(host.querySelector('dialog.uk-dialog[open]'), 'openNativeDialog opened');
+      dlgHandle.close();
+      assertEqual(host.querySelector('dialog.uk-dialog[open]'), null, 'openNativeDialog closed');
+    } finally {
+      panel.remove();
+    }
+  });
+
   localStorage.removeItem('fms-web.preferences');
   localStorage.removeItem('fms-web.last-screen');
+  localStorage.removeItem('fms-web.welcome-state');
 
   const counted = executed === declaredChecks;
   const verdict = failures === 0 && counted

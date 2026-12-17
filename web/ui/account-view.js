@@ -1,14 +1,20 @@
-import { choiceGroup, commandButton, element, markUnavailable } from './components.js';
+import { choiceGroup, commandButton, element, markUnavailable, openNativeDialog } from './components.js';
 import { fill, formatSize, formatTime, messageBlock, section } from './account-parts.js';
 import { qrPicture } from './qr-svg.js';
 import { clipboardSection } from './clipboard-view.js';
 import { devicesSection } from './devices-view.js';
 import { broadcastSection } from './broadcast-view.js';
 import { folderConfirm, folderPrompt, folderSection } from './folder-view.js';
+import { createScheduleUiState, scheduleSection } from './schedule-view.js';
+import { createTicketUiState, ticketSection } from './ticket-view.js';
 import { settingsStandardSection } from './settings-standard-view.js';
 import { honestText } from '../app/account-messages.js';
+import { validateExchangeQrValues } from '../app/qr-scanner.js';
+import { getQrStrings } from '../app/qr-strings.js';
+import { fileHandlingSupport } from '../data/browser-facts.js';
 import { saveBytes } from '../data/file-download.js';
 import { log } from '../data/log.js';
+import { openQrScannerDialog } from './qr-scanner-dialog.js';
 
 const serverFileName = 'exchange-server.fmsexch';
 
@@ -41,11 +47,12 @@ async function defaultShareText({ text, title }) {
 // carried across by element id, a password field is emptied the moment its value is handed to the session,
 // and the broadcast's media element is the same node in every rebuild.
 
-function textField({ id, label, hint, type = 'text', autocomplete = 'off', value = '', maxlength }) {
+function textField({ id, label, hint, type = 'text', autocomplete = 'off', value = '', maxlength, dir = null }) {
   const hintId = hint ? `${id}-hint` : null;
+  const inputClass = type === 'password' ? 'text-field uk-input uk-password' : 'text-field uk-input';
   return element('div', { class: 'local-field account-field' }, [
     element('label', { for: id, text: label }),
-    element('input', { id, type, class: 'text-field', autocomplete, spellcheck: 'false', autocapitalize: 'off', value, maxlength, 'aria-describedby': hintId }),
+    element('input', { id, type, class: inputClass, dir, autocomplete, spellcheck: 'false', autocapitalize: 'off', value, maxlength, 'aria-describedby': hintId }),
     hint ? element('p', { class: 'explanation', id: hintId, text: hint }) : null,
   ]);
 }
@@ -55,6 +62,10 @@ export function createAccountView({
   directory,
   clipboard,
   settingsStandard = null,
+  schedule = null,
+  scheduleStrings = null,
+  ticket = null,
+  ticketStrings = null,
   broadcast,
   broadcastMedia,
   folder,
@@ -65,16 +76,24 @@ export function createAccountView({
   shareText = defaultShareText,
   canShare = typeof globalThis.navigator?.share === 'function',
   shortcutInfo = () => ({ supported: true, standalone: false, reason: null, canInstall: false }),
+  fileHandlingInfo = () => fileHandlingSupport(globalThis.window),
   installApp = null,
+  qrReader = null,
+  openCamera = undefined,
+  stopStream = undefined,
 }) {
   const root = element('div', { class: 'account' });
   const state = session.state;
+  const uiStrings = { ...getQrStrings(language), ...strings };
   let secretKind = 'password';
   let invitationKind = 'code';
   let fieldError = null;
   let shareOpen = false;
   let pairingCopyNote = '';
   let shareActionNote = '';
+  let activeScanner = null;
+  const scheduleUiState = createScheduleUiState();
+  const ticketUiState = createTicketUiState();
 
   function value(id) {
     return root.querySelector(`#${id}`)?.value ?? '';
@@ -112,30 +131,34 @@ export function createAccountView({
 
   // A modal confirmation naming the consequence; Escape and Cancel keep everything.
   function confirmAction({ text, confirmLabel, onConfirm }) {
-    const dialog = element('dialog', { class: 'account-dialog', 'aria-labelledby': 'account-dialog-text' });
-    const confirm = commandButton({ id: 'account.confirm', label: confirmLabel, rank: 'destructive' });
-    const cancel = commandButton({ id: 'account.cancel', label: strings.accountCancel, rank: 'secondary', onActivate: () => dialog.close() });
-    confirm.addEventListener('click', () => {
-      dialog.close();
-      onConfirm();
+    let closeDialog = () => {};
+    const confirm = commandButton({
+      id: 'account.confirm',
+      label: confirmLabel,
+      rank: 'destructive',
+      onActivate: () => {
+        closeDialog();
+        onConfirm();
+      },
     });
-    dialog.append(
-      element('p', { id: 'account-dialog-text', text }),
-      element('div', { class: 'command-row account-actions' }, [cancel, confirm]),
-    );
-    dialog.addEventListener('close', () => {
-      dialog.remove();
-      update();
+    const cancel = commandButton({ id: 'account.cancel', label: strings.accountCancel, rank: 'secondary', onActivate: () => closeDialog() });
+    const handle = openNativeDialog({
+      root,
+      className: 'account-dialog',
+      titleId: 'account-dialog-text',
+      width: 'narrow',
+      initialFocus: cancel,
+      onClose: () => update(),
+      body: [element('p', { id: 'account-dialog-text', text })],
+      answers: [cancel, confirm],
     });
-    root.append(dialog);
-    dialog.showModal();
-    cancel.focus();
+    closeDialog = handle.close;
   }
 
   function destinationView() {
     return element('p', { class: 'account-destination', id: 'account-destination' }, [
       element('span', { class: 'account-caption', text: `${strings.accountDestination}: ` }),
-      element('strong', { text: host }),
+      element('strong', { dir: 'ltr', class: 'ltr-token', text: host }),
     ]);
   }
 
@@ -164,10 +187,54 @@ export function createAccountView({
   }
 
   function intakeView() {
+    const filePicker = element('input', {
+      id: 'account-fmsexch-file',
+      type: 'file',
+      accept: '.fmsexch,application/x-fmsexch,text/plain',
+      hidden: true,
+    });
+    filePicker.addEventListener('change', () => {
+      const picked = filePicker.files?.[0] ?? null;
+      filePicker.value = '';
+      if (picked) run(session.readFile(picked));
+    });
     const form = element('form', { class: 'account-form', id: 'account-intake-form', novalidate: true }, [
-      textField({ id: 'account-string', label: strings.accountString, hint: strings.accountStringHint }),
+      textField({ id: 'account-string', label: strings.accountString, hint: strings.accountStringHint, dir: 'ltr' }),
+      filePicker,
       element('div', { class: 'command-row' }, [
         commandButton({ id: 'account.readString', label: strings.accountStringRead, attributes: { type: 'submit' } }),
+        commandButton({
+          id: 'account.scanQr',
+          label: uiStrings.qrScanButton,
+          onActivate: () => {
+            activeScanner?.close();
+            activeScanner = openQrScannerDialog({
+              root,
+              title: uiStrings.qrDialogTitleExchange,
+              hint: uiStrings.qrDialogHintExchange,
+              strings: uiStrings,
+              invalidMessage: uiStrings.qrInvalidExchangeCode,
+              reader: qrReader,
+              openCamera,
+              stopStream,
+              onCandidate: (values) => {
+                const validated = validateExchangeQrValues(values);
+                if (!validated.ok) return { accepted: false, reason: validated.reason };
+                session.readString(validated.text);
+                return { accepted: true };
+              },
+              onClose: () => {
+                activeScanner = null;
+                update();
+              },
+            });
+          },
+        }),
+        commandButton({
+          id: 'account.openFile',
+          label: uiStrings.exchangeOpenFileButton,
+          onActivate: () => filePicker.click(),
+        }),
       ]),
     ]);
     form.addEventListener('submit', (event) => {
@@ -188,13 +255,20 @@ export function createAccountView({
       if (intake.name) facts.push(element('p', { class: 'explanation', text: fill(strings.accountStringName, { name: intake.name }) }));
       if (intake.fpHex) {
         facts.push(
-          element('p', { class: 'account-fingerprint' }, [
-            element('span', { class: 'account-caption', text: `${strings.accountFingerprint}: ` }),
-            element('code', { text: intake.fpHex }),
-          ]),
           element('p', { class: 'explanation', text: strings.accountFingerprintHint }),
+          element('details', { class: 'account-message-details account-fingerprint' }, [
+            element('summary', { text: strings.accountFingerprint }),
+            element('code', { dir: 'ltr', class: 'ltr-token', text: intake.fpHex }),
+          ]),
         );
       }
+    }
+    const fh = typeof fileHandlingInfo === 'function' ? fileHandlingInfo() : fileHandlingInfo;
+    if (fh?.supported) {
+      facts.push(element('p', { class: 'explanation', text: uiStrings.fileAssocExchangeSupported }));
+    } else if (fh) {
+      const fhMarker = commandButton({ id: 'account.fileAssoc', label: uiStrings.fileAssocExchangeLabel, rank: 'secondary', attributes: { id: 'account-fh-capability' } });
+      facts.push(markUnavailable(fhMarker, uiStrings.fileAssocExchangeUnavailable));
     }
     return section('account-intake', strings.accountIntakeTitle, [form, ...facts]);
   }
@@ -342,7 +416,7 @@ export function createAccountView({
       element('p', { class: 'explanation', text: intro }),
       element('p', { class: 'account-secret' }, [
         element('span', { class: 'account-caption', text: `${strings.accountPairingCodeLabel}: ` }),
-        element('code', { id: 'account-pairing-code', text: issued.code }),
+        element('code', { id: 'account-pairing-code', dir: 'ltr', class: 'ltr-token', text: issued.code }),
       ]),
       element('div', { class: 'command-row' }, [
         commandButton({
@@ -377,11 +451,11 @@ export function createAccountView({
       element('p', { class: 'explanation', text: strings.accountShareMessage }),
       element('p', { class: 'account-secret' }, [
         element('span', { class: 'account-caption', text: `${strings.accountString}: ` }),
-        element('code', { id: 'account-share-string', class: 'account-wrap', text: handOn.text }),
+        element('code', { id: 'account-share-string', class: 'account-wrap ltr-token', dir: 'ltr', text: handOn.text }),
       ]),
       element('p', { class: 'account-secret' }, [
         element('span', { class: 'account-caption', text: `${strings.accountShareLinkLabel}: ` }),
-        element('code', { id: 'account-share-link', class: 'account-wrap', text: handOn.link }),
+        element('code', { id: 'account-share-link', class: 'account-wrap ltr-token', dir: 'ltr', text: handOn.link }),
       ]),
       qrPicture(handOn.text, strings.accountShareQrLabel, 'account-qr') ?? element('p', { text: strings.accountShareQrTooLong }),
       element('div', { class: 'command-row' }, [
@@ -544,6 +618,10 @@ export function createAccountView({
       parts.push(devicesView());
       const openedFolder = folderView();
       if (openedFolder) parts.push(openedFolder);
+      const schedules = scheduleView();
+      if (schedules) parts.push(schedules);
+      const tickets = ticketView();
+      if (tickets) parts.push(tickets);
       parts.push(clipboardView());
       const stdView = settingsStandardView();
       if (stdView) parts.push(stdView);
@@ -656,6 +734,48 @@ export function createAccountView({
     });
   }
 
+  function scheduleView() {
+    if (!schedule || !scheduleStrings) return null;
+    return scheduleSection({
+      state: schedule.state,
+      strings,
+      scheduleStrings,
+      language,
+      host,
+      root,
+      uiState: scheduleUiState,
+      handlers: {
+        selectDevice: (deviceId) => schedule.selectDevice(deviceId),
+        refresh: (deviceId) => schedule.refreshDevice(deviceId),
+        save: (deviceId, payload) => schedule.saveSchedule(deviceId, payload),
+        remove: (deviceId, operationId) => schedule.deleteSchedule(deviceId, operationId),
+        run: (deviceId, operationId) => schedule.runSchedule(deviceId, operationId),
+        history: (deviceId, operationId) => schedule.loadHistory(deviceId, operationId),
+        redraw: () => update(),
+      },
+    });
+  }
+
+  function ticketView() {
+    if (!ticket || !ticketStrings) return null;
+    return ticketSection({
+      state: ticket.state,
+      strings,
+      ticketStrings,
+      language,
+      host,
+      uiState: ticketUiState,
+      handlers: {
+        refreshProjects: () => run(ticket.refreshProjects()),
+        send: (input) => ticket.sendTicket(input),
+        retry: () => run(ticket.retryPending()),
+        clearRetry: () => ticket.clearRetry(),
+        checkStates: () => run(ticket.checkStates()),
+        redraw: () => update(),
+      },
+    });
+  }
+
   function clipboardView() {
     return clipboardSection({
       state: clipboard.state,
@@ -697,7 +817,7 @@ export function createAccountView({
   function update() {
     if (root.querySelector('dialog[open]')) return;
     const values = new Map([...root.querySelectorAll('input[id]')]
-      .filter((node) => node.type !== 'radio')
+      .filter((node) => node.type !== 'radio' && node.type !== 'file')
       .map((node) => [node.id, node.value]));
     const focused = document.activeElement && root.contains(document.activeElement) ? (document.activeElement.id || document.activeElement.dataset.command) : null;
     root.replaceChildren(...body());
@@ -720,5 +840,12 @@ export function createAccountView({
   }
 
   update();
-  return Object.freeze({ root, update });
+  return Object.freeze({
+    root,
+    update,
+    dispose() {
+      activeScanner?.close();
+      activeScanner = null;
+    },
+  });
 }

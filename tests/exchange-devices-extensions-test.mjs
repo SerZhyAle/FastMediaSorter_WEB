@@ -387,12 +387,58 @@ try {
     assert.equal(shareBtn?.getAttribute('aria-disabled'), 'true', 'share server button visible and disabled');
     assert.equal(view.root.querySelector(`#${shareBtn.getAttribute('aria-describedby')}`)?.textContent, strings.accountShareUnavailable);
   });
+
+  await check('UI: intake check code keeps one plain sentence in front and moves hex code into collapsed details (EN/RU/UK)', async () => {
+    const sampleHex = 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99';
+    for (const language of ['en', 'ru', 'uk']) {
+      globalThis.document = makeDom();
+      const strings = getAccountStrings(language);
+      const session = {
+        state: {
+          phase: 'none',
+          form: 'sign-in',
+          proposedLogin: '',
+          deviceName: 'Browser',
+          entry: null,
+          intake: { fpHex: sampleHex, otherServer: false },
+          message: null,
+          notice: null,
+          busy: false,
+        },
+        readString: () => {},
+        showForm: () => {},
+      };
+      const view = createAccountView({
+        session,
+        directory: { state: { phase: 'idle', devices: [], attached: [], autoAttach: false } },
+        clipboard: { state: { phase: 'empty', busy: null, message: null, notice: null, received: null, pasteOpen: false, offered: false, guest: false }, canCopyPicture: () => false },
+        broadcast: { state: { phase: 'idle' }, availability: () => ({ playable: false, reason: 'mode' }) },
+        broadcastMedia: document.createElement('video'),
+        folder: { state: { phase: 'idle', resource: null } },
+        strings,
+        host: 'exchange.example.net:22022',
+        language,
+        canShare: false,
+      });
+      const intakeSection = view.root.querySelector('#account-intake');
+      assert.ok(intakeSection, `${language}: intake section rendered`);
+      const details = intakeSection.querySelector('.account-fingerprint');
+      assert.ok(details, `${language}: check code wrapped in .account-fingerprint`);
+      assert.equal(details.tagName, 'DETAILS', `${language}: check code uses <details>`);
+      assert.ok(details.classList.contains('account-message-details'), `${language}: uses details styling class`);
+      assert.equal(details.getAttribute('open'), null, `${language}: details collapsed by default`);
+      assert.equal(details.querySelector('summary')?.textContent, strings.accountFingerprint, `${language}: summary text`);
+      assert.equal(details.querySelector('code')?.textContent, sampleHex, `${language}: hex value inside details`);
+      const frontHint = [...intakeSection.children].find((node) => node.tagName === 'P' && node.textContent === strings.accountFingerprintHint);
+      assert.ok(frontHint, `${language}: plain sentence rendered in front outside details`);
+    }
+  });
 } finally {
   globalThis.document = prevDocument;
   globalThis.CSS = prevCss;
 }
 
-const total = accountReplayChecks + exchangeReplayChecks + 2;
+const total = accountReplayChecks + exchangeReplayChecks + 3;
 for (const line of results) console.log(line);
 if (failures > 0 || results.length !== total) {
   console.error(`EXCHANGE-EXTENSIONS: FAIL (${failures} failed, ${results.length} of ${total} executed)`);

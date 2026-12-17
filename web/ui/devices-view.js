@@ -46,7 +46,7 @@ export function broadcastItem(broadcast, { strings, language, playability, onPla
     if (availability.reason === 'format-unsupported') {
       item.append(element('details', { class: 'account-message-details' }, [
         element('summary', { text: strings.accountDetails }),
-        element('code', { text: 'format-unsupported - LIVE-BROADCAST' }),
+        element('code', { dir: 'ltr', class: 'ltr-token', text: 'format-unsupported - LIVE-BROADCAST' }),
       ]));
     }
   }
@@ -87,7 +87,7 @@ function attachedFoldersBlock({ attached, strings, onOpenFolder, onDetachFolder 
   if (!Array.isArray(attached) || attached.length === 0) return null;
   return element('div', { class: 'device-group', id: 'account-attached-folders' }, [
     element('h3', { class: 'device-group-title', text: strings.devicesAttachedTitle }),
-    element('ul', { class: 'attached-folder-list' }, attached.map((item) => {
+    element('ul', { class: 'attached-folder-list uk-list-frame' }, attached.map((item) => {
       const openButton = item.status === 'unpublished'
         ? markUnavailable(
           commandButton({
@@ -204,7 +204,7 @@ export function devicesSection({
   } else if (state.devices.length === 0) {
     children.push(element('p', { role: 'status', text: strings.devicesListing }));
   } else {
-    children.push(element('ul', { class: 'device-list' }, state.devices.map((device) => deviceItem(device, {
+    children.push(element('ul', { class: 'device-list uk-list-frame' }, state.devices.map((device) => deviceItem(device, {
       strings,
       language,
       onRevoke,
@@ -215,7 +215,7 @@ export function devicesSection({
       onAttachFolder,
       onDetachFolder,
     }))));
-    if (state.devices.every((device) => device.self)) children.push(element('p', { class: 'explanation', text: strings.devicesNone }));
+    if (state.devices.every((device) => device.self)) children.push(element('p', { class: 'explanation', text: accountMessage('no-other-device', language).what }));
   }
   return section('account-devices', strings.devicesTitle, children);
 }

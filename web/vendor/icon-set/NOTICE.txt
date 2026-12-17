@@ -1,7 +1,7 @@
 Glyphs in this folder are the generated SVG files of the shared ICON-SET vocabulary
 (contracts catalog, iconography/glyphs), copied unchanged.
 
-Currently vendored (42 active glyphs):
+Currently vendored (44 active glyphs):
 - action.choose-file.svg (added unchanged at ICON-SET 0.41)
 - action.choose-folder.svg (added unchanged for FMSWEB-0122)
 - action.clear-input.svg (added unchanged for FMSWEB-0095)
@@ -9,6 +9,8 @@ Currently vendored (42 active glyphs):
 - action.edit.svg (added unchanged for FMSWEB-0122)
 - action.export.svg (added unchanged for FMSWEB-0095)
 - action.extract-text.svg (added unchanged for FMSWEB-0101)
+- action.favorite.svg (added unchanged for FMSWEB-0150)
+- action.favorite--off.svg (added unchanged for FMSWEB-0150)
 - action.import.svg (added unchanged for FMSWEB-0095)
 - action.print.svg (added unchanged for FMSWEB-0122)
 - action.read-aloud.svg (added unchanged for FMSWEB-0122)

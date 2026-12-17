@@ -1,4 +1,4 @@
-import { choiceGroup, commandButton, element, markUnavailable } from './components.js';
+import { choiceGroup, commandButton, element, glyph, markUnavailable } from './components.js';
 
 // Backup, import preview (Replace or Merge), verified recovery, and reset page (F141).
 
@@ -41,10 +41,13 @@ export function backupSettingsPage({
   }, [
     element('h3', { id: 'backup-export-heading', class: 'block-heading', text: settingsStrings.backupExportTitle }),
     element('p', { text: settingsStrings.backupExportIntro }),
-    element('div', { class: 'settings-warning-box' }, [
-      element('p', { text: settingsStrings.backupPrivacyWarning }),
-      element('strong', { text: settingsStrings.backupExcludedTitle }),
-      element('p', { text: settingsStrings.backupExcludedBody }),
+    element('div', { class: 'settings-warning-box uk-notice uk-notice-warning' }, [
+      glyph('status.warning'),
+      element('div', { class: 'uk-notice-text' }, [
+        element('p', { text: settingsStrings.backupPrivacyWarning }),
+        element('strong', { text: settingsStrings.backupExcludedTitle }),
+        element('p', { text: settingsStrings.backupExcludedBody }),
+      ]),
     ]),
     element('div', { class: 'command-row' }, exportControls),
   ]);
@@ -133,7 +136,10 @@ export function backupSettingsPage({
         onActivate: actions.cancelBackupPreview,
       }),
     ]));
-    importChildren.push(element('div', { class: 'settings-warning-box' }, previewChildren));
+    importChildren.push(element('div', { class: 'settings-warning-box uk-notice uk-notice-warning' }, [
+      glyph('status.warning'),
+      element('div', { class: 'uk-notice-text' }, previewChildren),
+    ]));
   }
 
   const importBlock = element('section', {
