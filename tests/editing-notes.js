@@ -92,8 +92,12 @@ async function run() {
 
   await check('creating a note on #/notes displays it in list and opens inline editor', async () => {
     doc.querySelector('[data-command="notes.new"]').click();
-    await new Promise((r) => setTimeout(r, 120));
-    const cards = doc.querySelectorAll('.notes-card');
+    let cards = [];
+    for (let i = 0; i < 40; i += 1) {
+      cards = doc.querySelectorAll('.notes-card');
+      if (cards.length >= 1 && doc.getElementById('text-editor-body')) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
     assert(cards.length >= 1, 'new note card visible immediately');
     assert(doc.getElementById('text-editor-body'), 'inline text editor opened');
   });

@@ -33,6 +33,13 @@ export function glyph(meaning) {
   return node;
 }
 
+// Swaps the leading glyph of a command in the same update as its caption (Play to Pause).
+export function setCommandGlyph(control, meaning) {
+  const current = control.querySelector(':scope > .glyph');
+  if (!current || current.dataset.glyph === meaning) return;
+  current.replaceWith(glyph(meaning));
+}
+
 const markBase = new URL('../vendor/exchange-mark/', import.meta.url);
 
 // The exchange server's mark (EXCHANGE-MARK): the vendored picture, never tinted or redrawn.
@@ -59,7 +66,7 @@ export function exchangeMark({ size = 24, scale = 1, label = '' } = {}) {
 
 // One command: a stable id, one caption, one handler for every route that invokes it.
 // A compact command keeps its accessible name and pointer tooltip even when CSS hides the caption.
-export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', iconOnly = false, onActivate, attributes = {} }) {
+export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', iconOnly = false, compact = false, onActivate, attributes = {} }) {
   const { class: extraClass, ...restAttributes } = attributes;
   const normalizedRank = rank === 'danger' ? 'destructive' : rank;
   const ukRank = normalizedRank === 'secondary' ? 'uk-btn-flat'
@@ -75,6 +82,8 @@ export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', icon
     ukRank,
     toggleClass,
     iconOnly ? 'command-icon uk-btn-icon' : '',
+    // Glyph-only on a narrow pointer layout only; a command without a glyph never takes it.
+    compact && glyphMeaning ? 'command-compact' : '',
     extraClass || '',
   ].filter(Boolean).join(' ');
   const button = element('button', {
@@ -82,7 +91,7 @@ export function commandButton({ id, label, glyphMeaning, rank = 'ordinary', icon
     class: classes,
     'data-command': id,
     'aria-label': iconOnly ? label : null,
-    title: iconOnly ? label : null,
+    title: iconOnly || compact ? label : null,
     'data-uk-tip': iconOnly ? label : null,
     ...restAttributes,
   }, [
@@ -201,6 +210,33 @@ export function markUnavailable(control, reason) {
   if (control.parentNode) control.parentNode.replaceChild(wrapper, control);
   wrapper.append(control, line);
   return wrapper;
+}
+
+// Neighbouring commands that share one reason (BUTTONS section 3 rule 4): each control stays in its place in
+// the row - no wrapper, so the row does not break - is marked aria-disabled, is focusable, carries the reason in
+// its tooltip for pointer users and points at one shared status line through aria-describedby. The caller places
+// the returned line after the group. A command with its own reason keeps markUnavailable. Returns null when
+// no control is given.
+let groupReasonCounter = 0;
+export function markUnavailableGroup(controls, reason) {
+  const list = [controls].flat().filter(Boolean);
+  if (!list.length) return null;
+  groupReasonCounter += 1;
+  const reasonId = `unavailable-group-${groupReasonCounter}`;
+  const block = (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  for (const control of list) {
+    control.setAttribute('aria-disabled', 'true');
+    control.classList.add('is-unavailable');
+    const described = control.getAttribute('aria-describedby');
+    control.setAttribute('aria-describedby', described ? `${described} ${reasonId}` : reasonId);
+    const named = control.getAttribute('title');
+    control.setAttribute('title', named ? `${named}: ${reason}` : reason);
+    control.addEventListener('click', block, true);
+  }
+  return element('p', { id: reasonId, class: 'unavailable-reason unavailable-group-reason' }, [element('span', { text: reason })]);
 }
 
 // Kit setting row (UI-11 / UI-12): caption column + editor + optional explanation + optional state line.

@@ -1,0 +1,12 @@
+FastMediaSorter for Web - run it on your own computer
+
+Windows: double-click start-windows.cmd
+macOS:   double-click start-mac.command
+         (if macOS refuses: right-click it and choose Open, or in Terminal run  sh start-mac.command)
+Linux:   run  sh start-linux.sh  in a terminal from this folder
+         (or mark it executable once and double-click it)
+
+The app opens in your browser at http://localhost:8000 (or the next free port up to 8010).
+Keep the window open while you use it; close it to stop.
+The only requirement is Python 3. macOS and most Linux systems already have it;
+if not, the launcher says in one line what to install.

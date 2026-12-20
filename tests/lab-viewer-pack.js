@@ -49,7 +49,7 @@ export const viewerPack = Object.freeze({
         assert(names.includes('09-notes.txt'), 'text fixture listed');
         assert(names.includes('10-guide.md'), 'markdown fixture listed');
         assert(names.includes('12-opaque.bin'), 'unknown binary fixture listed');
-        assertEqual(doc.querySelector('.local-note')?.hidden, false, 'read-only note visible');
+        assertEqual(doc.querySelector('.local-read-only')?.hidden, false, 'read-only note visible');
         return `${names.length} files listed`;
       },
     },

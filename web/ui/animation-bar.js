@@ -2,7 +2,7 @@ import { createAnimationPlayer, DEFAULT_SPEED, SPEED_OPTIONS } from '../app/anim
 import { getPlayerStrings } from '../app/player-strings.js';
 import { sniffAnimationHead } from '../data/animation-frames.js';
 import { log } from '../data/log.js';
-import { commandButton, element } from './components.js';
+import { commandButton, element, setCommandGlyph } from './components.js';
 
 // Compact animation control bar below the viewer stage for multi-frame GIF, animated WebP, and
 // APNG images: playback toggle, frame stepping, speed selector, scrubber with frame counter,
@@ -63,18 +63,22 @@ export function createAnimationBar({
   const playPauseBtn = commandButton({
     id: 'anim.playPause',
     label: s('animPause'),
+    glyphMeaning: 'media.pause',
+    compact: true,
     onActivate: () => player.togglePlay(),
-    attributes: { title: `${s('animPause')} (Space)`, 'aria-pressed': 'true' },
+    attributes: { title: `${s('animPause')} (Space)` },
   });
   const stepBackBtn = commandButton({
     id: 'anim.stepBack',
     label: s('animStepBack'),
+    glyphMeaning: 'media.frame-back',
     onActivate: () => player.stepBack(),
     attributes: { title: `${s('animStepBack')} (,)` },
   });
   const stepForwardBtn = commandButton({
     id: 'anim.stepForward',
     label: s('animStepForward'),
+    glyphMeaning: 'media.frame-forward',
     onActivate: () => player.stepForward(),
     attributes: { title: `${s('animStepForward')} (.)` },
   });
@@ -96,11 +100,13 @@ export function createAnimationBar({
   const saveFrameBtn = commandButton({
     id: 'anim.saveFrame',
     label: s('animSaveFrame'),
+    glyphMeaning: 'media.capture-frame',
     onActivate: () => player.saveCurrentFrame({ allocator }),
   });
   const exportAllBtn = commandButton({
     id: 'anim.exportAll',
     label: s('animExportAll'),
+    glyphMeaning: 'action.export',
     onActivate: () => player.exportAllFrames({ allocator }),
   });
 
@@ -118,6 +124,7 @@ export function createAnimationBar({
   const cancelExportBtn = commandButton({
     id: 'anim.exportCancel',
     label: s('animExportCancel'),
+    glyphMeaning: 'action.cancel',
     rank: 'secondary',
     onActivate: () => player.cancelExport(),
   });
@@ -223,8 +230,8 @@ export function createAnimationBar({
     const caption = playPauseBtn.querySelector('.command-caption');
     const playLabel = snap.playing ? s('animPause') : s('animPlay');
     if (caption) caption.textContent = playLabel;
+    setCommandGlyph(playPauseBtn, snap.playing ? 'media.pause' : 'media.play');
     playPauseBtn.setAttribute('title', `${playLabel} (Space)`);
-    playPauseBtn.setAttribute('aria-pressed', String(snap.playing));
 
     speedSelect.value = String(snap.speed);
 

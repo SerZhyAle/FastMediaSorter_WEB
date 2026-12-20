@@ -206,6 +206,13 @@ try {
     if (Test-Path -LiteralPath $licenseFile -PathType Leaf) {
         Copy-FileDoItem -Source $licenseFile -Destination (Join-Path $stageDir 'LICENSE') -Replace -Permanent
     }
+    # One-click local launchers for Windows, macOS and Linux sit at the bundle root beside web/ (FMSWEB-0199).
+    $launcherRoot = Join-Path $repoRoot 'launchers'
+    if (Test-Path -LiteralPath $launcherRoot -PathType Container) {
+        foreach ($launcher in Get-ChildItem -LiteralPath $launcherRoot -File) {
+            Copy-FileDoItem -Source $launcher.FullName -Destination (Join-Path $stageDir $launcher.Name) -Replace -Permanent
+        }
+    }
 
     # The page: one build stamp after the viewport tag, on its own line in the file's own line ending.
     $indexPath = Join-Path $stagedWeb 'index.html'

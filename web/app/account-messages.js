@@ -33,6 +33,12 @@ const rows = Object.freeze({
     ru: 'Пароль этого аккаунта изменили, поэтому это устройство вышло из аккаунта.',
     uk: 'Пароль цього акаунта змінили, тому цей пристрій вийшов з акаунта.',
   },
+  'session-replaced': {
+    step: null,
+    en: 'This device is connected from another copy of the program. Close the other copy to restore the connection here.',
+    ru: 'Это устройство подключено из другой копии программы. Закройте другую копию, чтобы восстановить связь здесь.',
+    uk: 'Цей пристрій підключено з іншої копії програми. Закройте іншу копію, щоб відновити зв\'язок тут.',
+  },
   'version-unsupported': {
     step: 'operator',
     en: 'This program and the server speak different versions of the exchange.',

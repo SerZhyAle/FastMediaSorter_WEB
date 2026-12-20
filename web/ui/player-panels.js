@@ -204,7 +204,7 @@ export function buildPlayerExtrasPanel({
     checked: settings.vrFpsOverlay,
     onChange: (checked) => onUpdateSettings({ vrFpsOverlay: checked }),
   });
-  let vrBtn = commandButton({ id: 'player.panelVr', label: strings.enterVr, onActivate: onEnterVr });
+  let vrBtn = commandButton({ id: 'player.panelVr', label: strings.enterVr, glyphMeaning: 'media.play-vr', onActivate: onEnterVr });
   if (!vrSupport.supported) vrBtn = markUnavailable(vrBtn, strings.vrUnavailable);
 
   // 5. Configurable 3x3 Touch Zones (F072)

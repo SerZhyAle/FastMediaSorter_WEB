@@ -5,7 +5,7 @@ import { evaluateCompareSelection } from '../app/photo-compare.js';
 import { describeShareTargetCapability } from '../app/sharing.js';
 import { conflictModes, haloSpeeds, swipeActions, trashRetentionOptions } from '../app/local-settings.js';
 import { formatEta, formatSpeed } from '../app/transfer-progress.js';
-import { booleanRow, commandButton, dialogPanel, element, glyph, markUnavailable, topicGroup } from './components.js';
+import { booleanRow, commandButton, dialogPanel, element, glyph, markUnavailable, markUnavailableGroup, topicGroup } from './components.js';
 
 // Helper panels and pure gesture geometry for the local surface: recent folders (row 49),
 // batch toolbar & rubber-band rect intersection (row 47), local options (rows 48, 50, 53, 54,
@@ -220,11 +220,8 @@ export function buildBatchBar({
       : null,
   ]);
   if (reason) {
-    markUnavailable(moveBtn, strings[reason]);
-    markUnavailable(copyBtn, strings[reason]);
-    markUnavailable(renameBtn, strings[reason]);
-    markUnavailable(trashBtn, strings[reason]);
-    markUnavailable(permBtn, strings[reason]);
+    // One shared line after the row; the five neighbours keep their place (BUTTONS section 3 rule 4).
+    rowControls.append(markUnavailableGroup([moveBtn, copyBtn, renameBtn, trashBtn, permBtn], strings[reason]));
   }
 
   let batchText = '';

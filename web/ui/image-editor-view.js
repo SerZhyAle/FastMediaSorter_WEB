@@ -419,11 +419,12 @@ export function openImageEditorModal({
     openUnsavedPrompt();
   }
 
-  const undoBtn = commandButton({ id: 'imageEditor.undo', label: es.undoEdit, onActivate: () => editorState?.undo() });
-  const redoBtn = commandButton({ id: 'imageEditor.redo', label: es.redoEdit, onActivate: () => editorState?.redo() });
+  const undoBtn = commandButton({ id: 'imageEditor.undo', label: es.undoEdit, glyphMeaning: 'action.undo', onActivate: () => editorState?.undo() });
+  const redoBtn = commandButton({ id: 'imageEditor.redo', label: es.redoEdit, glyphMeaning: 'action.redo', onActivate: () => editorState?.redo() });
   const closeBtn = commandButton({
     id: 'imageEditor.close',
     label: es.closeEditor,
+    glyphMeaning: 'nav.close',
     rank: 'secondary',
     onActivate: requestClose,
   });
@@ -440,6 +441,7 @@ export function openImageEditorModal({
   const cropToggleBtn = commandButton({
     id: 'imageEditor.cropToggle',
     label: es.cropFrame,
+    glyphMeaning: 'action.crop',
     onActivate: () => {
       cropMode = !cropMode;
       redrawCanvas();
@@ -448,25 +450,27 @@ export function openImageEditorModal({
   const transformSection = element('section', { class: 'editor-section' }, [
     element('h3', { class: 'editor-section-title', text: `${es.rotateRight90} / ${es.cropFrame}` }),
     element('div', { class: 'command-row' }, [
-      commandButton({ id: 'imageEditor.rotLeft', label: es.rotateLeft90, onActivate: () => editorState?.rotate(-90) }),
-      commandButton({ id: 'imageEditor.rotRight', label: es.rotateRight90, onActivate: () => editorState?.rotate(90) }),
+      commandButton({ id: 'imageEditor.rotLeft', label: es.rotateLeft90, glyphMeaning: 'action.rotate-left', onActivate: () => editorState?.rotate(-90) }),
+      commandButton({ id: 'imageEditor.rotRight', label: es.rotateRight90, glyphMeaning: 'action.rotate-right', onActivate: () => editorState?.rotate(90) }),
       commandButton({ id: 'imageEditor.rot180', label: es.rotate180, onActivate: () => editorState?.rotate(180) }),
-      commandButton({ id: 'imageEditor.flipH', label: es.flipHorizontal, onActivate: () => editorState?.flipHorizontal() }),
-      commandButton({ id: 'imageEditor.flipV', label: es.flipVertical, onActivate: () => editorState?.flipVertical() }),
+      commandButton({ id: 'imageEditor.flipH', label: es.flipHorizontal, glyphMeaning: 'action.flip', onActivate: () => editorState?.flipHorizontal() }),
+      commandButton({ id: 'imageEditor.flipV', label: es.flipVertical, glyphMeaning: 'action.flip-vertical', onActivate: () => editorState?.flipVertical() }),
       cropToggleBtn,
       commandButton({
         id: 'imageEditor.applyCrop',
         label: es.applyCrop,
+        glyphMeaning: 'action.confirm',
         onActivate: () => {
           editorState?.applyCrop();
           cropMode = false;
           redrawCanvas();
         },
       }),
-      commandButton({ id: 'imageEditor.resetCrop', label: es.resetCrop, onActivate: () => editorState?.clearCrop() }),
+      commandButton({ id: 'imageEditor.resetCrop', label: es.resetCrop, glyphMeaning: 'action.revert', onActivate: () => editorState?.clearCrop() }),
       commandButton({
         id: 'imageEditor.cropNewFile',
         label: es.cropToNewFile,
+        glyphMeaning: 'action.crop-to-file',
         onActivate: async () => {
           if (cropMode) { editorState?.applyCrop(); cropMode = false; redrawCanvas(); }
           await runSaveCopy({ suffix: 'crop' });
@@ -507,6 +511,7 @@ export function openImageEditorModal({
     commandButton({
       id: 'imageEditor.resetAdj',
       label: es.resetAdjustments,
+      glyphMeaning: 'action.reset',
       rank: 'secondary',
       onActivate: () => {
         bright.input.value = '0'; bright.out.textContent = '0';
@@ -520,10 +525,12 @@ export function openImageEditorModal({
 
   // Draw tools section (F094)
   const toolLabels = { brush: es.toolBrush, rect: es.toolRect, ellipse: es.toolEllipse, text: es.toolText, eraser: es.toolEraser };
+  const toolGlyphs = { brush: 'tool.brush', rect: 'tool.rectangle', ellipse: 'tool.oval', text: 'tool.text', eraser: 'tool.eraser' };
   const toolButtons = DRAW_TOOLS.map((tool) => {
     const btn = commandButton({
       id: `imageEditor.tool.${tool}`,
       label: toolLabels[tool],
+      glyphMeaning: toolGlyphs[tool],
       onActivate: () => {
         activeTool = tool;
         toolButtons.forEach((b, idx) => b.setAttribute('aria-pressed', String(DRAW_TOOLS[idx] === tool)));
@@ -589,6 +596,7 @@ export function openImageEditorModal({
     let btn = commandButton({
       id: 'imageEditor.saveOriginal',
       label: es.saveOverOriginal,
+      glyphMeaning: 'action.save',
       rank: 'primary',
       onActivate: runSaveOverOriginal,
     });
@@ -602,6 +610,7 @@ export function openImageEditorModal({
   let pickerBtn = commandButton({
     id: 'imageEditor.savePicker',
     label: isBlankCanvas ? es.saveViaPicker : es.saveAsCopy,
+    glyphMeaning: 'action.save',
     rank: isBlankCanvas ? 'primary' : 'ordinary',
     onActivate: () => runSaveCopy({ suffix: 'edit', useDownloadOnly: false }),
   });
@@ -617,8 +626,8 @@ export function openImageEditorModal({
       !isBlankCanvas ? overwriteSlot : null,
       pickerBtn,
       !isBlankCanvas
-        ? commandButton({ id: 'imageEditor.saveCompressed', label: es.saveCompressedCopy, onActivate: () => runSaveCopy({ suffix: 'compress', formatOverride: 'jpg', qualityOverride: 0.72 }) })
-        : commandButton({ id: 'imageEditor.download', label: es.downloadHandOff, onActivate: () => runSaveCopy({ useDownloadOnly: true }) }),
+        ? commandButton({ id: 'imageEditor.saveCompressed', label: es.saveCompressedCopy, glyphMeaning: 'action.compress', onActivate: () => runSaveCopy({ suffix: 'compress', formatOverride: 'jpg', qualityOverride: 0.72 }) })
+        : commandButton({ id: 'imageEditor.download', label: es.downloadHandOff, glyphMeaning: 'action.download', onActivate: () => runSaveCopy({ useDownloadOnly: true }) }),
     ]),
   ]);
 

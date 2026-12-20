@@ -6,9 +6,9 @@ import { normalizePreferences, resolveTheme, preferredLanguage } from '../web/ap
 import { PORTFOLIO_LOCALES, SHIPPED_LOCALES, isRtlLanguage } from '../web/app/locale-runtime.js';
 import { buildFrame, updateCachedCopy } from '../web/ui/shell.js';
 import { settingsDestinations, surfaceById } from '../web/app/surfaces.js';
-import { booleanRow, commandButton, dataList, dialogPanel, exchangeMark, glyph, markUnavailable, noticeBar, openNativeDialog, settingRow, topicGroup } from '../web/ui/components.js';
+import { booleanRow, commandButton, dataList, dialogPanel, exchangeMark, glyph, markUnavailable, markUnavailableGroup, noticeBar, openNativeDialog, settingRow, topicGroup } from '../web/ui/components.js';
 
-const declaredChecks = 26;
+const declaredChecks = 28;
 const smokeClock = 'real'; // Edge needs the DevTools observation path.
 const results = document.getElementById('results');
 const lines = [];
@@ -125,6 +125,37 @@ async function run() {
     }
   });
 
+  await check('a familiar command drops its visible caption only on a narrow pointer layout', async () => {
+    const view = document.createElement('iframe');
+    view.style.width = '400px';
+    const sheets = ['../web/styles/palette.css', '../web/styles/shell.css']
+      .map((path) => `<link rel="stylesheet" href="${new URL(path, import.meta.url).href}">`).join('');
+    const loaded = new Promise((resolve) => view.addEventListener('load', resolve, { once: true }));
+    view.srcdoc = `<!doctype html><html data-input-profile="pointer">${sheets}<body></body></html>`;
+    host.append(view);
+    try {
+      await loaded;
+      const root = view.contentDocument.documentElement;
+      const button = commandButton({ id: 'test.next', label: 'Next file', glyphMeaning: 'media.next', compact: true });
+      view.contentDocument.body.append(button);
+      const caption = button.querySelector('.command-caption');
+      const shown = () => caption.getBoundingClientRect().width > 1;
+      const coarse = view.contentWindow.matchMedia('(any-pointer: coarse)').matches;
+      assertEqual(shown(), coarse, 'narrow pointer layout');
+      assertEqual(button.textContent, 'Next file', 'caption stays in the control');
+      assertEqual(button.getAttribute('title'), 'Next file', 'tooltip');
+      root.dataset.inputProfile = 'touch';
+      assert(shown(), 'touch profile shows the caption');
+      root.dataset.inputProfile = 'pointer';
+      view.style.width = '1000px';
+      assert(shown(), 'wide layout shows the caption');
+      const bare = commandButton({ id: 'test.bare', label: 'Bare', compact: true });
+      assert(!bare.classList.contains('command-compact'), 'no glyph, no compact form');
+    } finally {
+      view.remove();
+    }
+  });
+
   await check('a boolean option toggles once from its heading, never from help or explanation', () => {
     let changes = 0;
     let helps = 0;
@@ -172,6 +203,31 @@ async function run() {
     assert(button.getAttribute('aria-describedby').includes(reason.id), 'reason announced with the control');
     assert(button.getBoundingClientRect().width > 0, 'control still visible');
     wrapper.remove();
+  });
+
+  await check('four disabled neighbours share one reason element and keep their row', () => {
+    const row = document.createElement('div');
+    row.className = 'command-row';
+    let runs = 0;
+    const buttons = ['dest', 'rename', 'trash', 'undo'].map((name) => commandButton({ id: `test.${name}`, label: name, onActivate: () => { runs += 1; } }));
+    row.append(...buttons);
+    host.append(row);
+    const topBefore = buttons.map((b) => Math.round(b.getBoundingClientRect().top));
+    const line = markUnavailableGroup(buttons, 'Moving needs folder access this browser does not give.');
+    row.append(line);
+    assertEqual(row.querySelectorAll('.unavailable-reason').length, 1, 'one reason element for four buttons');
+    assertEqual(row.querySelectorAll('.unavailable').length, 0, 'no wrapper around any button');
+    for (const button of buttons) {
+      assertEqual(button.parentNode, row, 'button keeps its place in the row');
+      assertEqual(button.getAttribute('aria-disabled'), 'true', 'disabled state');
+      assert(button.getAttribute('aria-describedby').split(' ').includes(line.id), 'points at the shared line');
+      assert(button.getAttribute('title').includes('folder access'), 'tooltip carries the reason');
+      button.click();
+    }
+    assertEqual(runs, 0, 'no handler ran');
+    assertEqual(buttons.map((b) => Math.round(b.getBoundingClientRect().top)).join(), topBefore.join(), 'row did not break');
+    assertEqual(markUnavailableGroup([], 'x'), null, 'no controls, no line');
+    row.remove();
   });
 
   await check('a cache notification preserves the current page, draft and focus', () => {

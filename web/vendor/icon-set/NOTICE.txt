@@ -1,26 +1,46 @@
 Glyphs in this folder are the generated SVG files of the shared ICON-SET vocabulary
 (contracts catalog, iconography/glyphs), copied unchanged.
 
-Currently vendored (44 active glyphs):
+Currently vendored (95 active glyphs):
+- action.cancel.svg (added unchanged for FMSWEB-0190)
 - action.choose-file.svg (added unchanged at ICON-SET 0.41)
 - action.choose-folder.svg (added unchanged for FMSWEB-0122)
 - action.clear-input.svg (added unchanged for FMSWEB-0095)
+- action.compare.svg (added unchanged at ICON-SET 0.53)
+- action.compress.svg (added unchanged for FMSWEB-0192)
+- action.confirm.svg (added unchanged for FMSWEB-0192)
+- action.convert-to-video.svg (added unchanged at ICON-SET 0.53)
 - action.copy.svg (added unchanged for FMSWEB-0122)
+- action.create-folder.svg (added unchanged for FMSWEB-0193)
+- action.create-note.svg (added unchanged for FMSWEB-0193)
+- action.crop.svg (added unchanged for FMSWEB-0192)
+- action.crop-to-file.svg (added unchanged for FMSWEB-0192)
+- action.delete.svg (added unchanged at ICON-SET 0.53)
+- action.download.svg (added unchanged for FMSWEB-0192)
 - action.edit.svg (added unchanged for FMSWEB-0122)
 - action.export.svg (added unchanged for FMSWEB-0095)
 - action.extract-text.svg (added unchanged for FMSWEB-0101)
 - action.favorite.svg (added unchanged for FMSWEB-0150)
 - action.favorite--off.svg (added unchanged for FMSWEB-0150)
+- action.flip.svg (added unchanged for FMSWEB-0192)
 - action.import.svg (added unchanged for FMSWEB-0095)
 - action.print.svg (added unchanged for FMSWEB-0122)
 - action.read-aloud.svg (added unchanged for FMSWEB-0122)
+- action.reconnect.svg (added unchanged for FMSWEB-0191)
+- action.redo.svg (added unchanged for FMSWEB-0192)
+- action.remove.svg (added unchanged for FMSWEB-0191)
+- action.rename.svg (added unchanged at ICON-SET 0.53)
 - action.reset.svg (added unchanged for FMSWEB-0095)
+- action.revert.svg (added unchanged for FMSWEB-0192)
+- action.save.svg (added unchanged for FMSWEB-0192)
 - action.search.svg (added unchanged for FMSWEB-0095)
 - action.secure.svg (added unchanged for FMSWEB-0102)
+- action.send-to.svg (added unchanged at ICON-SET 0.53)
 - action.text-larger.svg (added unchanged for FMSWEB-0122)
 - action.text-settings.svg (added unchanged for FMSWEB-0122)
 - action.text-smaller.svg (added unchanged for FMSWEB-0122)
 - action.translate.svg (added unchanged for FMSWEB-0101)
+- action.undo.svg (added unchanged at ICON-SET 0.53)
 - action.unsecure.svg (added unchanged for FMSWEB-0102)
 - app.help.svg
 - app.info.svg
@@ -28,15 +48,40 @@ Currently vendored (44 active glyphs):
 - app.shortcuts.svg (added unchanged for FMSWEB-0095)
 - app.tour.svg (added unchanged for FMSWEB-0095)
 - content.folder.svg
+- content.note.svg (added unchanged for FMSWEB-0193)
 - content.secret-file.svg (added unchanged for FMSWEB-0102)
 - feature.camera-ocr.svg (added unchanged for FMSWEB-0101)
-- media.stop.svg (added unchanged for FMSWEB-0122)
+- feature.drawing.svg (added unchanged for FMSWEB-0193)
+- media.audio-track.svg (added unchanged for FMSWEB-0190)
+- media.black-screen.svg (added unchanged for FMSWEB-0190)
+- media.capture-frame.svg (added unchanged for FMSWEB-0190)
+- media.exit-fullscreen.svg (added unchanged at ICON-SET 0.53)
+- media.fast-forward.svg (added unchanged for FMSWEB-0190)
+- media.fullscreen.svg (added unchanged at ICON-SET 0.53)
+- media.mute.svg (added unchanged for FMSWEB-0190)
+- media.next.svg (added unchanged at ICON-SET 0.53)
+- media.pause.svg (added unchanged for FMSWEB-0190)
+- media.picture-in-picture.svg (added unchanged for FMSWEB-0190)
+- media.play.svg (added unchanged for FMSWEB-0190)
+- media.play-vr.svg (added unchanged for FMSWEB-0190)
+- media.previous.svg (added unchanged at ICON-SET 0.53)
+- media.random.svg (added unchanged at ICON-SET 0.53)
+- media.repeat-all.svg (added unchanged for FMSWEB-0190)
+- media.repeat-one.svg (added unchanged for FMSWEB-0190)
+- media.rewind.svg (added unchanged for FMSWEB-0190)
+- media.sleep-timer.svg (added unchanged for FMSWEB-0190)
+- media.slideshow.svg (added unchanged for FMSWEB-0191)
+- media.stop.svg (added unchanged for FMSWEB-0190)
+- media.subtitles.svg (added unchanged for FMSWEB-0190)
+- media.zoom-in.svg (added unchanged at ICON-SET 0.53)
+- media.zoom-out.svg (added unchanged at ICON-SET 0.53)
 - nav.back.svg
 - nav.close.svg (added unchanged for FMSWEB-0122)
 - nav.contents.svg (added unchanged for FMSWEB-0122)
 - nav.forward.svg (added unchanged for FMSWEB-0122)
 - nav.go-to.svg
 - nav.menu.svg
+- nav.go-to-page.svg (added unchanged for FMSWEB-0197)
 - nav.more.svg (added unchanged for FMSWEB-0122)
 - nav.open-external.svg (added unchanged for FMSWEB-0122)
 - nav.page-down.svg (added unchanged for FMSWEB-0122)
@@ -45,7 +90,32 @@ Currently vendored (44 active glyphs):
 - source.exchange-server.svg
 - status.locked.svg (added unchanged for FMSWEB-0102)
 - status.locked--off.svg (added unchanged for FMSWEB-0102)
+- system.screen-record.svg (added unchanged for FMSWEB-0193)
 - system.storage.svg (added unchanged for FMSWEB-0095)
+- tool.brush.svg (added unchanged for FMSWEB-0192)
+- tool.eraser.svg (added unchanged for FMSWEB-0192)
+- tool.oval.svg (added unchanged for FMSWEB-0192)
+- tool.rectangle.svg (added unchanged for FMSWEB-0192)
+- tool.text.svg (added unchanged for FMSWEB-0192)
+
+Provisional glyphs (ICON-SET section 15) - catalog records still `proposed` (added at ICON-SET 0.54 from this
+product's drawings, byte for byte the catalog files); the mark stays until a record turns `active`:
+- view.fit-screen.svg
+- view.actual-size.svg
+- action.rotate-left.svg
+- action.rotate-right.svg
+- action.flip-vertical.svg
+- media.stereo-single-eye.svg
+- view.as-text.svg
+- view.info-overlay.svg
+- view.destinations-overlay.svg
+- media.frame-back.svg
+- media.frame-forward.svg
+- media.ab-loop.svg
+- media.speed-up.svg
+- media.speed-down.svg
+view.fit-screen, action.rotate-left and action.rotate-right are Material Icons paths (fit_screen, rotate_left,
+rotate_right; Apache-2.0); action.flip-vertical is action.flip with its axes swapped.
 
 (app.theme.svg and app.language.svg were removed in FMSWEB-0073 after FMSWEB-0032
 moved General settings legends to plain text.)

@@ -104,6 +104,28 @@ bdi[dir='ltr'],
   :root[data-input-profile='pointer'] .command-icon { padding-inline: 0; inline-size: var(--target); }
   :root[data-input-profile='pointer'] .command-icon .command-caption { display: none; }
 }
+/* The pressed bar of a toggle. The vendored UiKit rule subtracts a length from a unitless zero inside
+   calc(), which the browser discards, so pressed toggles had no marker at all. */
+.command.uk-btn-toggle[aria-pressed='true'] { box-shadow: inset 0 calc(var(--uk-m-hair2) * -2) 0 var(--uk-accent-ring); }
+/* Familiar repeated commands drop the visible caption on a narrow pointer layout (BUTTONS section 2
+   rule 4); any coarse pointer keeps it (section 9 item D.1). The caption is clipped, not removed, so it
+   stays the accessible name of a command whose caption changes. */
+@media (max-width: 48rem) and (not (any-pointer: coarse)) {
+  :root[data-input-profile='pointer'] .command-compact {
+    position: relative;
+    justify-content: center;
+    padding-inline: 0;
+    inline-size: var(--target);
+  }
+  :root[data-input-profile='pointer'] .command-compact .command-caption {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 .command-primary.uk-btn-primary,
 .command-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: none; }
 .command-primary:hover { background: var(--accent-hover); }
@@ -115,6 +137,10 @@ bdi[dir='ltr'],
 .command-secondary.uk-btn-flat:hover { background: var(--control-hover); border-color: var(--border); }
 .command[aria-disabled='true'] { cursor: not-allowed; color: var(--text-disabled); background: var(--surface-sunken); border-color: var(--border-dim); }
 .command-row { display: flex; flex-wrap: wrap; gap: var(--gap); justify-content: flex-start; align-items: stretch; }
+/* Task groups of a toolbar move together when they fit a line and wrap inside when they do not
+   (BUTTONS section 4 rule 3); the wider column gap is the separation between groups. */
+.command-row:has(> .command-group) { column-gap: var(--group-gap); }
+.command-group { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: stretch; }
 .check-steps-next { margin-block-end: calc(4px * var(--ui-scale)); }
 
 /* Main areas */
@@ -287,6 +313,9 @@ button.rail-item {
 /* An unavailable function stays visible with its reason beside it. */
 .unavailable { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .unavailable-reason { margin: 0; font-size: 0.875rem; color: var(--text-muted); }
+/* One shared reason for a group of neighbours: its own full-width line after the command row, so the
+   buttons keep their place and the row does not break at any viewport width. */
+.command-row > .unavailable-group-reason { flex: 1 0 100%; }
 
 /* Unified dialog frames (.uk-dialog + native <dialog>) */
 dialog.uk-dialog {

@@ -21,7 +21,7 @@ import { activeCuesAt, parseSubtitles } from '../data/subtitles.js';
 import { probeWebXrSupport } from '../data/webxr-session.js';
 import { getToolsStrings } from '../app/tools-strings.js';
 import { createAudioScreen } from './audio-screen.js';
-import { commandButton, element, markUnavailable } from './components.js';
+import { commandButton, element, markUnavailable, setCommandGlyph } from './components.js';
 import { createDimClockOverlay } from './dim-clock-overlay.js';
 import { buildPlayerExtrasPanel } from './player-panels.js';
 import { createStereoWebGl } from './stereo-webgl.js';
@@ -605,13 +605,16 @@ export function createPlayerPane({
     return chords[command] ? `${label} (${chords[command]})` : label;
   }
 
-  function button(command, label, onActivate) {
-    return commandButton({ id: `player.${command}`, label, onActivate, attributes: { title: titled(label, command) } });
+  // glyphMeaning is omitted on purpose for 1x (its caption is the value), the dim clock and the
+  // extras disclosure.
+  function button(command, label, onActivate, glyphMeaning, { compact = false, attributes = {} } = {}) {
+    return commandButton({ id: `player.${command}`, label, glyphMeaning, onActivate, compact, attributes: { title: titled(label, command), ...attributes } });
   }
 
-  function caption(node, label, command) {
+  function caption(node, label, command, glyphMeaning) {
     node.querySelector('.command-caption').textContent = label;
     node.title = titled(label, command);
+    if (glyphMeaning) setCommandGlyph(node, glyphMeaning);
   }
 
   const runners = {
@@ -641,20 +644,20 @@ export function createPlayerPane({
     togglePip: () => togglePip(),
   };
 
-  const playButton = button('playPause', strings.play, runners.playPause);
-  const backButton = button('seekBack10', strings.seekBack, runners.seekBack10);
-  const forwardButton = button('seekForward10', strings.seekForward, runners.seekForward10);
+  const playButton = button('playPause', strings.play, runners.playPause, 'media.play', { compact: true });
+  const backButton = button('seekBack10', strings.seekBack, runners.seekBack10, 'media.rewind', { compact: true });
+  const forwardButton = button('seekForward10', strings.seekForward, runners.seekForward10, 'media.fast-forward', { compact: true });
   const seek = element('input', { type: 'range', id: 'player-seek', class: 'player-range', dir: 'ltr', min: '0', max: '0', step: 'any', value: '0' });
   seek.addEventListener('input', () => control.seekTo(Number(seek.value)));
   seek.addEventListener('pointerdown', () => { dragging = true; });
   for (const type of ['pointerup', 'pointercancel', 'change']) seek.addEventListener(type, () => { dragging = false; });
   const time = element('span', { class: 'player-time', dir: 'ltr', 'aria-hidden': 'true' });
-  const slowerButton = button('slower', strings.slower, runners.slower);
+  const slowerButton = button('slower', strings.slower, runners.slower, 'media.speed-down');
   const speedButton = button('normalSpeed', '1x', runners.normalSpeed);
-  const fasterButton = button('faster', strings.faster, runners.faster);
-  const frameBackButton = button('frameBack', strings.frameBack, runners.frameBack);
+  const fasterButton = button('faster', strings.faster, runners.faster, 'media.speed-up');
+  const frameBackButton = button('frameBack', strings.frameBack, runners.frameBack, 'media.frame-back');
   const frameBackSlot = element('span', { class: 'player-frame-back' }, [frameBackButton]);
-  const frameForwardButton = button('frameForward', strings.frameForward, runners.frameForward);
+  const frameForwardButton = button('frameForward', strings.frameForward, runners.frameForward, 'media.frame-forward');
   const frameNotice = element('p', { class: 'local-note', role: 'status', hidden: true });
   const frameDraftActions = element('div', { class: 'command-row', hidden: true });
   let pendingFrameDraft = null;
@@ -759,39 +762,40 @@ export function createPlayerPane({
     if (res.ok) showFrameStatus(cs.frameCopiedNotice || '');
     else showFrameStatus(cs.frameCopyUnavailable || strings.frameBackUnavailable);
   }
-  const saveFrameButton = captureStrings ? button('saveFrame', captureStrings.frameSaveBtn, handleSaveFrame) : null;
-  let copyFrameButton = captureStrings ? button('copyFrame', captureStrings.frameCopyBtn, handleCopyFrame) : null;
+  const saveFrameButton = captureStrings ? button('saveFrame', captureStrings.frameSaveBtn, handleSaveFrame, 'media.capture-frame') : null;
+  let copyFrameButton = captureStrings ? button('copyFrame', captureStrings.frameCopyBtn, handleCopyFrame, 'action.copy') : null;
   if (copyFrameButton && (typeof navigator?.clipboard?.write !== 'function' || typeof globalThis.ClipboardItem !== 'function')) {
     copyFrameButton = markUnavailable(copyFrameButton, captureStrings.frameCopyUnavailable);
   }
   const frameGroup = element('div', { class: 'command-row player-group' }, [frameBackSlot, frameForwardButton, saveFrameButton, copyFrameButton]);
-  const loopButton = button('abLoop', strings.loopStart, runners.abLoop);
+  const loopButton = button('abLoop', strings.loopStart, runners.abLoop, 'media.ab-loop');
   const loopLine = element('span', { class: 'player-loop', dir: 'ltr', hidden: true });
-  const muteButton = button('mute', strings.mute, runners.mute);
+  const muteButton = button('mute', strings.mute, runners.mute, 'media.mute', { compact: true, attributes: { 'aria-pressed': 'false' } });
   const volume = element('input', { type: 'range', id: 'player-volume', class: 'player-range player-volume', dir: 'ltr', min: '0', max: '1', step: '0.05' });
   volume.addEventListener('input', () => control.setVolume(volume.value));
 
-  const audioTrackBtn = button('audioTrack', strings.audioTrack, runners.cycleAudioTrack);
-  const subTrackBtn = button('subtitleTrack', strings.subtitleTrack, runners.cycleSubtitleTrack);
+  const audioTrackBtn = button('audioTrack', strings.audioTrack, runners.cycleAudioTrack, 'media.audio-track');
+  const subTrackBtn = button('subtitleTrack', strings.subtitleTrack, runners.cycleSubtitleTrack, 'media.subtitles');
+  const orderGlyphs = { next: 'media.repeat-all', 'repeat-one': 'media.repeat-one', shuffle: 'media.random', stop: 'media.stop' };
   const orderBtn = button('playbackOrder', strings.orderNext, () => {
     const seq = ['next', 'repeat-one', 'shuffle', 'stop'];
     const idx = seq.indexOf(currentSettings.playbackOrder);
     onUpdateSettings({ playbackOrder: seq[(idx + 1) % seq.length] });
-  });
+  }, orderGlyphs[currentSettings.playbackOrder] || 'media.repeat-all');
   const sleepBtn = button('sleepTimer', strings.sleepTimer, () => {
     if (sleepTimer.active()) sleepTimer.cancel();
     else sleepTimer.start(30, { fade: currentSettings.sleepFadeOut });
-  });
-  let pipBtn = button('pip', strings.pipToggle, runners.togglePip);
+  }, 'media.sleep-timer');
+  let pipBtn = button('pip', strings.pipToggle, runners.togglePip, 'media.picture-in-picture');
   if (isMidi || !document.pictureInPictureEnabled || video.disablePictureInPicture) {
     pipBtn = markUnavailable(pipBtn, strings.pipUnavailable);
   }
-  const blackBtn = button('blackScreen', strings.blackScreen, runners.toggleBlackScreen);
+  const blackBtn = button('blackScreen', strings.blackScreen, runners.toggleBlackScreen, 'media.black-screen');
   const dimClockBtn = button('dimClock', toolsStrings.dimClockButton, () => {
     if (dimClockOverlay.isActive) dimClockOverlay.close();
     else dimClockOverlay.open();
   });
-  let vrBtn = button('enterVr', strings.enterVr, toggleVr);
+  let vrBtn = button('enterVr', strings.enterVr, toggleVr, 'media.play-vr');
   vrBtn = markUnavailable(vrBtn, strings.vrUnavailable);
   const extrasBtn = button('extras', strings.playerExtras, () => {
     extrasOpen = !extrasOpen;
@@ -835,7 +839,7 @@ export function createPlayerPane({
       : strings.subtitleTrack;
     caption(subTrackBtn, subLabel, 'cycleSubtitleTrack');
     const orderMap = { next: strings.orderNext, 'repeat-one': strings.orderRepeatOne, shuffle: strings.orderShuffle, stop: strings.orderStop };
-    orderBtn.querySelector('.command-caption').textContent = orderMap[currentSettings.playbackOrder] || strings.orderNext;
+    caption(orderBtn, orderMap[currentSettings.playbackOrder] || strings.orderNext, 'playbackOrder', orderGlyphs[currentSettings.playbackOrder] || 'media.repeat-all');
     sleepBtn.querySelector('.command-caption').textContent = sleepRemainingSec > 0
       ? fill(strings.sleepTimerRemaining, { time: formatTime(sleepRemainingSec) })
       : strings.sleepTimer;
@@ -938,7 +942,7 @@ export function createPlayerPane({
     audioScreen.setVisible(soundOnly);
     frameGroup.hidden = soundOnly;
     const paused = mediaEl.paused || mediaEl.ended;
-    caption(playButton, paused ? strings.play : strings.pause, 'playPause');
+    caption(playButton, paused ? strings.play : strings.pause, 'playPause', paused ? 'media.play' : 'media.pause');
     const rate = rateText(mediaEl.playbackRate);
     speedButton.querySelector('.command-caption').textContent = `${rate}x`;
     speedButton.setAttribute('aria-label', fill(strings.speedReset, { rate }));
@@ -947,7 +951,6 @@ export function createPlayerPane({
     caption(loopButton, a === null ? strings.loopStart : b === null ? strings.loopEnd : strings.loopClear, 'abLoop');
     loopLine.hidden = a === null;
     loopLine.textContent = a === null ? '' : b === null ? fill(strings.loopFrom, { a: formatTime(a) }) : fill(strings.loopRange, { a: formatTime(a), b: formatTime(b) });
-    caption(muteButton, mediaEl.muted ? strings.unmute : strings.mute, 'mute');
     muteButton.setAttribute('aria-pressed', String(mediaEl.muted));
     volume.value = String(mediaEl.muted ? 0 : mediaEl.volume);
     if (!control.canStepBack() && !backMarked) {
@@ -965,7 +968,7 @@ export function createPlayerPane({
     if (disposed) return;
     vrSupport = res;
     if (res.supported) {
-      const replacement = button('enterVr', strings.enterVr, toggleVr);
+      const replacement = button('enterVr', strings.enterVr, toggleVr, 'media.play-vr');
       vrBtn.replaceWith(replacement);
       vrBtn = replacement;
     }

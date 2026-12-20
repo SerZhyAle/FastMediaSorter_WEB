@@ -17,7 +17,8 @@ import { isBlockedActiveOrExecutableName } from '../data/fdsec-codec.js';
 import { isPlatformPhotoName } from '../data/image-codecs.js';
 import { decodeJxlImage, isJxlName } from '../data/jxl-decoder.js';
 import { log } from '../data/log.js';
-import { commandButton, element, glyph, markUnavailable } from './components.js';
+import { commandButton, element, glyph, markUnavailable, markUnavailableGroup } from './components.js';
+import { arrangeCommands, VIEWER_COMMAND_GROUPS } from './command-groups.js';
 import { createAnimationBar } from './animation-bar.js';
 import { openAnimationVideoDialog } from './animation-video-dialog.js';
 import { createDocumentReaderView } from './document-reader-view.js';
@@ -40,6 +41,39 @@ import { createStereoWebGl } from './stereo-webgl.js';
 
 const swipeDistance = 60;
 const wheelPause = 180;
+
+// ICON-SET meaning of each viewer command. A command absent here has no meaning and stays text-only:
+// borrowing the glyph of another meaning is forbidden. Ids not yet in the catalog are provisional
+// (web/vendor/icon-set/NOTICE.txt).
+const VIEWER_GLYPHS = {
+  previous: 'media.previous',
+  next: 'media.next',
+  compareNext: 'action.compare',
+  zoomOut: 'media.zoom-out',
+  zoomIn: 'media.zoom-in',
+  jump: 'nav.go-to-page',
+  fit: 'view.fit-screen',
+  actualSize: 'view.actual-size',
+  rotateLeft: 'action.rotate-left',
+  rotateRight: 'action.rotate-right',
+  stereoCrop: 'media.stereo-single-eye',
+  openAsText: 'view.as-text',
+  overlay: 'view.info-overlay',
+  destOverlay: 'view.destinations-overlay',
+  editImage: 'action.edit',
+  editText: 'action.edit',
+  replaceWithVideo: 'action.convert-to-video',
+  info: 'app.info',
+  rename: 'action.rename',
+  deleteTrash: 'action.delete',
+  undo: 'action.undo',
+  sendTo: 'action.send-to',
+  random: 'media.random',
+  back: 'nav.close',
+};
+
+// Familiar repeated commands that may show the glyph alone on a narrow pointer layout.
+const VIEWER_COMPACT = new Set(['previous', 'next', 'zoomOut', 'zoomIn', 'rotateLeft', 'rotateRight', 'fullscreen', 'back']);
 
 function fill(text, values) {
   return text.replace(/\{(\w+)\}/gu, (match, name) => String(values[name] ?? match));
@@ -129,9 +163,9 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     return chords[command] ? `${label} (${chords[command]})` : label;
   }
 
-  function button(command, label, onActivate, rank, attributes = {}) {
+  function button(command, label, onActivate, rank, attributes = {}, glyphMeaning = VIEWER_GLYPHS[command]) {
     return commandButton({
-      id: `viewer.${command}`, label, rank, onActivate,
+      id: `viewer.${command}`, label, glyphMeaning, rank, onActivate, compact: VIEWER_COMPACT.has(command),
       attributes: { title: labelled(label, command), ...attributes },
     });
   }
@@ -732,21 +766,20 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     stage.addEventListener('wheel', onWheel, { passive: false });
     const inFullscreen = state.fullscreen !== 'none';
     const writeReason = sorter.unavailableReason();
-    let destOverlayBtn = button('destOverlay', strings.destOverlayToggle, () => browser.updateSettings({ destOverlay: !state.settings.destOverlay }), 'ordinary', {
+    const destOverlayBtn = button('destOverlay', strings.destOverlayToggle, () => browser.updateSettings({ destOverlay: !state.settings.destOverlay }), 'ordinary', {
       'aria-pressed': String(Boolean(state.settings.destOverlay)),
     });
-    let renameBtn = button('rename', strings.renameFile, () => {
+    const renameBtn = button('rename', strings.renameFile, () => {
       renameOpen = true;
       drawRename();
     });
-    let trashBtn = button('deleteTrash', strings.moveToTrash, () => onRequestTrashCurrent?.());
-    let undoBtn = button('undo', strings.undoAction, () => fileOps?.undoLast());
-    if (writeReason) {
-      destOverlayBtn = markUnavailable(destOverlayBtn, strings[writeReason]);
-      renameBtn = markUnavailable(renameBtn, strings[writeReason]);
-      trashBtn = markUnavailable(trashBtn, strings[writeReason]);
-      undoBtn = markUnavailable(undoBtn, strings[writeReason]);
-    } else if (!fileOps || fileOps.state.undoCount === 0) {
+    const trashBtn = button('deleteTrash', strings.moveToTrash, () => onRequestTrashCurrent?.());
+    const undoBtn = button('undo', strings.undoAction, () => fileOps?.undoLast());
+    // The four neighbours share one reason: one status line after the row, the buttons stay in place.
+    const writeReasonLine = writeReason
+      ? markUnavailableGroup([destOverlayBtn, renameBtn, trashBtn, undoBtn], strings[writeReason])
+      : null;
+    if (!writeReason && (!fileOps || fileOps.state.undoCount === 0)) {
       undoBtn.setAttribute('aria-disabled', 'true');
     }
     let editImageBtn = null;
@@ -827,7 +860,8 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
         })
       : null;
     const starred = browser.isFavourite ? browser.isFavourite(entry) : false;
-    const starLabel = starred ? strings.unstarFile : strings.starFile;
+    // Stable label + aria-pressed: the pressed state is exposed, never a changing caption as well.
+    const starLabel = strings.starFile;
     const starBtn = commandButton({
       id: 'viewer.toggleFavourite',
       label: starLabel,
@@ -844,39 +878,40 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
     if (compareNextBtn && !findNextCompareImage(state.files, entry)) {
       compareNextBtn = markUnavailable(compareNextBtn, compareStrings.compareNoNextPhoto);
     }
-    const controls = element('div', { class: 'viewer-controls command-row', role: 'toolbar', 'aria-label': strings.viewerLabel }, [
-      button('previous', strings.previousFile, () => browser.navigate('previous')),
-      button('next', strings.nextFile, () => browser.navigate('next')),
-      starBtn,
-      compareNextBtn,
-      isImage ? button('zoomOut', strings.zoomOut, () => browser.zoomOut()) : null,
-      isImage ? button('zoomIn', strings.zoomIn, () => browser.zoomIn()) : null,
-      isImage ? button('fit', strings.zoomFit, () => browser.fit()) : null,
-      isImage ? button('actualSize', strings.actualSize, () => browser.actualSize()) : null,
-      isImage ? button('rotateLeft', strings.rotateLeft, () => browser.rotate(-1)) : null,
-      isImage ? button('rotateRight', strings.rotateRight, () => browser.rotate(1)) : null,
-      ...(isImage ? ocr?.buttons ?? [] : []),
-      isImage ? button('stereoCrop', strings.stereoSingleEyePhoto, () => browser.updateSettings({ stereoSingleEyePhoto: !state.settings.stereoSingleEyePhoto }), 'ordinary', {
+    const controls = element('div', { class: 'viewer-controls command-row', role: 'toolbar', 'aria-label': strings.viewerLabel }, arrangeCommands(VIEWER_COMMAND_GROUPS, {
+      previous: button('previous', strings.previousFile, () => browser.navigate('previous')),
+      next: button('next', strings.nextFile, () => browser.navigate('next')),
+      random: button('random', strings.randomFile, () => browser.random()),
+      jump: button('jump', strings.goToNumber, () => browser.openJump()),
+      zoomOut: isImage ? button('zoomOut', strings.zoomOut, () => browser.zoomOut()) : null,
+      zoomIn: isImage ? button('zoomIn', strings.zoomIn, () => browser.zoomIn()) : null,
+      fit: isImage ? button('fit', strings.zoomFit, () => browser.fit()) : null,
+      actualSize: isImage ? button('actualSize', strings.actualSize, () => browser.actualSize()) : null,
+      rotateLeft: isImage ? button('rotateLeft', strings.rotateLeft, () => browser.rotate(-1)) : null,
+      rotateRight: isImage ? button('rotateRight', strings.rotateRight, () => browser.rotate(1)) : null,
+      stereoCrop: isImage ? button('stereoCrop', strings.stereoSingleEyePhoto, () => browser.updateSettings({ stereoSingleEyePhoto: !state.settings.stereoSingleEyePhoto }), 'ordinary', {
         'aria-pressed': String(Boolean(state.settings.stereoSingleEyePhoto)),
       }) : null,
-      editImageBtn,
-      videoBtn,
-      editTextBtn,
-      openAsTextBtn,
-      button('info', strings.fileInfo, () => browser.openInfo(entry, player?.control.media ?? null)),
-      button('overlay', strings.fileInfoOverlay, () => browser.updateSettings({ infoOverlay: !state.settings.infoOverlay }), 'ordinary', {
+      info: button('info', strings.fileInfo, () => browser.openInfo(entry, player?.control.media ?? null)),
+      overlay: button('overlay', strings.fileInfoOverlay, () => browser.updateSettings({ infoOverlay: !state.settings.infoOverlay }), 'ordinary', {
         'aria-pressed': String(Boolean(state.settings.infoOverlay)),
       }),
-      destOverlayBtn,
-      renameBtn,
-      trashBtn,
-      undoBtn,
-      onSendCurrent ? button('sendTo', sharingStrings?.sendToAction ?? strings.swipeActionSend, () => onSendCurrent(entry)) : null,
-      button('random', strings.randomFile, () => browser.random()),
-      button('jump', strings.goToNumber, () => browser.openJump()),
-      button('fullscreen', inFullscreen ? strings.leaveFullScreen : strings.fullScreen, toggleFullscreen),
-      button('back', strings.closeViewer, () => browser.closeViewer(), 'secondary'),
-    ]);
+      fullscreen: button('fullscreen', inFullscreen ? strings.leaveFullScreen : strings.fullScreen, toggleFullscreen, undefined, {},
+        inFullscreen ? 'media.exit-fullscreen' : 'media.fullscreen'),
+      editImage: editImageBtn,
+      replaceWithVideo: videoBtn,
+      editText: editTextBtn,
+      openAsText: openAsTextBtn,
+      ocr: isImage ? ocr?.buttons ?? [] : [],
+      compareNext: compareNextBtn,
+      toggleFavourite: starBtn,
+      rename: renameBtn,
+      sendTo: onSendCurrent ? button('sendTo', sharingStrings?.sendToAction ?? strings.swipeActionSend, () => onSendCurrent(entry)) : null,
+      destOverlay: destOverlayBtn,
+      undo: undoBtn,
+      deleteTrash: trashBtn,
+      back: button('back', strings.closeViewer, () => browser.closeViewer(), 'secondary'),
+    }).concat(writeReasonLine ?? []));
     const dec = state.decryptedContainer;
     const secureBanner = dec ? element('div', { class: 'viewer-secure-banner' }, [
       element('span', { class: 'viewer-secure-banner-text' }, [
@@ -902,6 +937,7 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
       commandButton({
         id: 'viewer.closeContainer',
         label: secureStrings?.fdsecCloseContainerAction ?? 'Close container',
+        glyphMeaning: 'nav.close',
         rank: 'secondary',
         onActivate: () => browser.closeDecryptedContainer(),
       }),
@@ -1025,11 +1061,7 @@ export function createViewerPane({ browser, sorter, slideshow, fileOps = null, w
         const btn = pane.querySelector('[data-command="viewer.toggleFavourite"]');
         if (currentEntry && btn) {
           const starred = browser.isFavourite ? browser.isFavourite(currentEntry) : false;
-          const label = starred ? strings.unstarFile : strings.starFile;
           btn.setAttribute('aria-pressed', String(starred));
-          btn.setAttribute('title', labelled(label, 'toggleFavourite'));
-          const cap = btn.querySelector('.command-caption');
-          if (cap) cap.textContent = label;
           const oldGlyph = btn.querySelector('.glyph');
           if (oldGlyph) oldGlyph.replaceWith(glyph(starred ? 'action.favorite' : 'action.favorite--off'));
         }

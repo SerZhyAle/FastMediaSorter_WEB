@@ -139,7 +139,8 @@ async function run() {
     const confirmBtn = doc.querySelector('[data-command="backup.confirmReset"]');
     assert(confirmBtn, 'scoped reset confirmation shown');
     confirmBtn.click();
-    assertEqual(doc.documentElement.dataset.theme, 'light', 'theme reset to default');
+    const expectedDefaultTheme = win.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    assertEqual(doc.documentElement.dataset.theme, expectedDefaultTheme, 'theme reset to default');
     assert(doc.getElementById('backup-recovery-block'), 'recovery block appeared after reset');
     doc.querySelector('[data-command="backup.restoreRecovery"]').click();
     assertEqual(doc.documentElement.dataset.theme, 'dark', 'recovery restored prior dark theme');

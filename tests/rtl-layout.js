@@ -119,7 +119,7 @@ async function run() {
   });
 
   await check('player seek bar, time readouts, and animation scrubber stay dir="ltr" inside RTL', () => {
-    const strings = getPlayerStrings('en');
+    const strings = { ...getStrings('en'), ...getPlayerStrings('en') };
     const wrap = element('div', { dir: 'rtl' });
     const player = createPlayerPane({
       entry: { name: 'clip_01.mp4', category: 'VIDEO', size: 100 },
@@ -204,7 +204,7 @@ async function run() {
       format: { size: (n) => `${n} B`, date: () => '2026-12-14' },
       copyText: async () => true,
     });
-    wrap.append(tokenNode, accountNode, folderNode, diagNode, infoNode);
+    wrap.append(tokenNode, accountNode.root, folderNode, diagNode, infoNode);
     host.append(wrap);
     try {
       const checks = [
@@ -271,7 +271,10 @@ async function run() {
     const rail = narrowDoc.getElementById('settings-rail');
     assert(rail, 'settings-rail present');
     assert(!rail.classList.contains('is-open'), 'rail starts closed');
+    rail.style.transition = 'none';
+    void rail.offsetWidth;
     const closedRect = rail.getBoundingClientRect();
+    rail.style.removeProperty('transition');
     assert(closedRect.left >= narrowWin.innerWidth - 1, `closed RTL rail off-screen right (left=${closedRect.left}, vw=${narrowWin.innerWidth})`);
     narrowDoc.querySelector('[data-command="nav.menu"]').click();
     const openRail = narrowDoc.getElementById('settings-rail');
@@ -359,7 +362,7 @@ async function run() {
     for (const code of ['ar', 'ur']) {
       const loaded = await loadLocalePack(code);
       assert(loaded.ok, `${code} pack loaded`);
-      const strings = getPlayerStrings(code);
+      const strings = { ...getStrings(code), ...getPlayerStrings(code) };
       const wrap = element('div', { dir: 'rtl', lang: code });
       const player = createPlayerPane({
         entry: { name: 'clip_01.mp4', category: 'VIDEO', size: 100 },
@@ -382,7 +385,7 @@ async function run() {
         }
         const playBtn = wrap.querySelector('[data-command="player.playPause"]');
         assert(playBtn, `${code} playPause button`);
-        const playLabel = playBtn.getAttribute('aria-label') || '';
+        const playLabel = playBtn.getAttribute('aria-label') || playBtn.querySelector('.command-caption')?.textContent || playBtn.textContent || '';
         assert(/[\u0600-\u06FF]/.test(playLabel), `${code} playPause localized (${playLabel})`);
       } finally {
         player.dispose();

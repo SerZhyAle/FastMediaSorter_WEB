@@ -62,6 +62,10 @@ export async function declaredRoles({ encoders = encoderSupport, plays = canPlay
 }
 const maxDeviceName = 64;
 const invitationPattern = /^[A-Za-z0-9_-]{21}[AQgw]$/;
+const normalBackoffMs = Object.freeze([1000, 2000, 4000, 8000, 16000, 30000]);
+const slowBackoffMs = Object.freeze([60000, 120000, 300000]);
+const maxStabilityWindowSec = 30;
+const rapidDropThreshold = 5;
 
 const defaultStore = Object.freeze({ loadEntry, saveEntry, loadToken, forgetEntry, keepStorage });
 
@@ -77,12 +81,23 @@ export function createAccountSession({
   makeDeviceId = newDeviceId,
   timers = {},
   DataStream = createDataStream,
+  now = () => Date.now(),
+  random = () => Math.random(),
+  scheduleOnce = (fn, ms) => setTimeout(fn, ms),
+  cancelOnce = (id) => clearTimeout(id),
 }) {
   let stream = null;
   let entry = null;
   let entryKeys = null;
   let token = null;
   let invitation = null;
+  let connectedAt = null;
+  let stabilityWindowMs = maxStabilityWindowSec * 1000;
+  let normalIndex = 0;
+  let slowIndex = 0;
+  let slowMode = false;
+  let shortDropCount = 0;
+  let reconnectTimer = null;
   // The directory and the clipboard sessions: online(), offline(), message(push).
   const listeners = new Set();
 
@@ -156,7 +171,52 @@ export function createAccountSession({
     return current;
   }
 
+  function clearReconnectTimer() {
+    if (reconnectTimer !== null) {
+      cancelOnce(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
+  function resetBackoff() {
+    normalIndex = 0;
+    slowIndex = 0;
+    slowMode = false;
+    shortDropCount = 0;
+  }
+
+  function recordConnected(welcome) {
+    connectedAt = now();
+    const accepted = Number.isFinite(welcome?.keepaliveSeconds) && welcome.keepaliveSeconds > 0
+      ? welcome.keepaliveSeconds
+      : maxStabilityWindowSec;
+    stabilityWindowMs = Math.min(maxStabilityWindowSec, accepted) * 1000;
+  }
+
+  function nextBackoffDelayMs() {
+    const base = slowMode
+      ? slowBackoffMs[Math.min(slowIndex, slowBackoffMs.length - 1)]
+      : normalBackoffMs[Math.min(normalIndex, normalBackoffMs.length - 1)];
+    if (slowMode) slowIndex = Math.min(slowIndex + 1, slowBackoffMs.length - 1);
+    else normalIndex = Math.min(normalIndex + 1, normalBackoffMs.length - 1);
+    const jitterFactor = 0.85 + (0.3 * random());
+    return Math.round(base * jitterFactor);
+  }
+
+  function scheduleReconnect() {
+    clearReconnectTimer();
+    if (!entry) return;
+    const delayMs = nextBackoffDelayMs();
+    reconnectTimer = scheduleOnce(() => {
+      reconnectTimer = null;
+      if (!entry || stream || state.busy || state.phase !== 'offline') return;
+      connect().catch((error) => log.error(`account reconnect failed (${error && error.name})`));
+    }, delayMs);
+  }
+
   function dropStream() {
+    clearReconnectTimer();
+    connectedAt = null;
     const current = stream;
     stream = null;
     state.pairingCode = null;
@@ -168,26 +228,44 @@ export function createAccountSession({
   // away, or the device was removed. A removal or a sign-out sent on the open stream ends the session at
   // once (item EF); otherwise the next `hello` says why.
   async function streamEnded(reason) {
+    const livedMs = connectedAt !== null ? now() - connectedAt : 0;
+    connectedAt = null;
     stream = null;
     state.welcome = null;
     state.pairingCode = null;
     state.busy = false;
     emit('offline');
     if (reason === 'device-revoked') {
+      clearReconnectTimer();
+      resetBackoff();
       state.proposedLogin = entry?.login ?? '';
       await forgetDevice();
       state.phase = 'none';
       state.form = 'sign-in';
       row('device-revoked');
     } else if (reason === 'signed-out' && entry) {
+      clearReconnectTimer();
+      resetBackoff();
       token = null;
       await store.saveEntry(entry, entryKeys, null);
       state.phase = 'signed-out';
       row('signed-out');
     } else {
       state.phase = 'offline';
-      if (reason !== 'closed') row(reason);
-      else local('accountDisconnected');
+      if (reason === 'session-replaced') {
+        row('session-replaced');
+        slowMode = true;
+      } else {
+        if (reason !== 'closed') row(reason);
+        else local('accountDisconnected');
+        if (livedMs >= stabilityWindowMs) {
+          resetBackoff();
+        } else {
+          shortDropCount += 1;
+          if (shortDropCount >= rapidDropThreshold) slowMode = true;
+        }
+      }
+      scheduleReconnect();
     }
     changed();
   }
@@ -209,6 +287,7 @@ export function createAccountSession({
     if (outcome.kind === 'welcome') {
       state.phase = 'online';
       state.welcome = outcome.welcome;
+      recordConnected(outcome.welcome);
       if (outcome.welcome.accountKind !== entry.accountKind) {
         entry = { ...entry, accountKind: outcome.welcome.accountKind };
         await store.saveEntry(entry, entryKeys, token);
@@ -305,6 +384,7 @@ export function createAccountSession({
         publicEntry();
         state.phase = 'online';
         state.welcome = outcome.welcome;
+        recordConnected(outcome.welcome);
         state.storageKept = await store.keepStorage();
         emit('online');
         return true;
@@ -392,6 +472,8 @@ export function createAccountSession({
 
     // Opens the control stream of a kept entry with `hello`; with none, the forms are shown.
     async start() {
+      clearReconnectTimer();
+      resetBackoff();
       entry = store.loadEntry(host);
       publicEntry();
       if (!entry) {
@@ -405,11 +487,15 @@ export function createAccountSession({
     // The page shown again, or the person's "Connect again": a kept entry reconnects.
     async resume() {
       if (!entry || stream || state.busy || (state.phase !== 'offline' && state.phase !== 'connecting')) return;
+      clearReconnectTimer();
+      resetBackoff();
       await connect();
     },
 
     // The page going away: `bye`, then the stream closes (WEB-BINDING "Presence of a tab").
     leave() {
+      clearReconnectTimer();
+      connectedAt = null;
       const current = stream;
       stream = null;
       state.pairingCode = null;

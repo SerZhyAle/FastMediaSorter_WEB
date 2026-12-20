@@ -106,6 +106,7 @@ export function createLocalBrowser({
     cameraOptions: [],
     loading: false,
     failure: null,
+    pickDismissed: false,
     transform: freshTransform(),
     natural: null,
     stage: { width: 0, height: 0 },
@@ -351,6 +352,7 @@ export function createLocalBrowser({
     state.cameraOptions = [];
     state.loading = true;
     state.failure = null;
+    state.pickDismissed = false;
     state.selected.clear();
     state.selectedFolders.clear();
     state.selectionAnchor = -1;
@@ -435,6 +437,11 @@ export function createLocalBrowser({
       try {
         const source = await pickDirectoryHandle();
         if (source) api.open(source);
+        else {
+          // A folder the browser blocks ends in the same AbortError as a plain cancel.
+          state.pickDismissed = true;
+          changed();
+        }
       } catch (error) {
         log.warn(`folder picker refused (${error && error.name})`);
         state.failure = 'unreadable';

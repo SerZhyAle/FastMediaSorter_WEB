@@ -57,7 +57,7 @@ function navigate(win, hash) {
 
 async function waitFor(probe, what) {
   for (let i = 0; i < 100; i += 1) {
-    const value = probe();
+    const value = await probe();
     if (value) return value;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }

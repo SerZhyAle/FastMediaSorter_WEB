@@ -128,9 +128,9 @@ FAMILY_ROWS = [
     (
         "FileDO",
         {
-            "en": "Windows storage CLI",
-            "ru": "Консольная утилита для дисков Windows",
-            "uk": "Консольна утиліта для дисків Windows",
+            "en": "Windows two-panel file manager and CLI",
+            "ru": "Двухпанельный файловый менеджер и утилита Windows",
+            "uk": "Двопанельний файловий менеджер та утиліта Windows",
         },
         "https://serzhyale.github.io/FileDO/",
     ),
@@ -214,6 +214,15 @@ FAMILY_ROWS = [
             "uk": "Каталог і інсталятор застосунків Windows",
         },
         "https://serzhyale.github.io/sza-windows-suite/",
+    ),
+    (
+        "IP Manager",
+        {
+            "en": "Windows local network device manager",
+            "ru": "Менеджер устройств локальной сети для Windows",
+            "uk": "Менеджер пристроїв локальної мережі для Windows",
+        },
+        "https://serzhyale.github.io/internal_IP_manager/",
     ),
     (
         "SZA (hub)",
@@ -1052,6 +1061,26 @@ CHILD_COPY = {
 }
 
 RELEASE_NOTES_BY_VERSION = {
+    "26.1220.0307": {
+        "en": [
+            "13 interface languages and full RTL layout: added German, Italian, Spanish, French, Portuguese, Simplified Chinese, Hindi, Bengali, Arabic and Urdu packs alongside EN, RU and UK, with RTL mirroring and LTR isolation for technical values and seek bars.",
+            "One-click local launchers and install guide: the release bundle now includes <code>start-windows.cmd</code>, <code>start-mac.command</code>, <code>start-linux.sh</code>, <code>serve.py</code> and <code>START-HERE.txt</code>, paired with the illustrated <code>install.html</code> guide (EN/RU/UK).",
+            "Exchange and external control: added the external control panel, remote schedule requester, QR and <code>.fmsexch</code> intake, <code>DEVICE-EXCHANGE</code> 1.41 <code>session-replaced</code> slow backoff, and clearer server and password messages.",
+            "Viewer, UI and stability: SZA UI Kit and icon glyphs adopted across toolbars and player rows, animated image controls and frame export, favourites manual order and metadata filters, side-by-side photo comparison, Markdown rendered by default, built-in test lab, and RTL/smoke pre-flight fixes (35/35 release smoke pages passing).",
+        ],
+        "ru": [
+            "13 языков интерфейса и полноценная раскладка RTL: добавлены пакеты для немецкого, итальянского, испанского, французского, португальского, упрощённого китайского, хинди, бенгальского, арабского и урду рядом с EN, RU и UK, с зеркалированием RTL и LTR-изоляцией для технических значений и полос перемотки.",
+            "Локальный запуск в один клик и инструкция по установке: архив релиза теперь содержит <code>start-windows.cmd</code>, <code>start-mac.command</code>, <code>start-linux.sh</code>, <code>serve.py</code> и <code>START-HERE.txt</code>, а на сайте появилась иллюстрированная страница <code>install.html</code> (EN/RU/UK).",
+            "Обмен и внешнее управление: добавлены панель внешнего управления, запросы расписаний на удалённое устройство, ввод QR и <code>.fmsexch</code>, медленный повтор <code>session-replaced</code> по <code>DEVICE-EXCHANGE</code> 1.41 и более понятные сообщения о сервере и паролях.",
+            "Просмотрщик, интерфейс и стабильность: внедрены SZA UI Kit и пиктограммы на панелях и в плеере, управление анимацией и экспорт кадров, ручной порядок избранного и фильтры метаданных, сравнение фото рядом, отображение Markdown по умолчанию, встроенная тестовая лаборатория и исправления RTL и smoke-проверок (35/35 release smoke пройдено).",
+        ],
+        "uk": [
+            "13 мов інтерфейсу та повноцінна розмітка RTL: додано пакети для німецької, італійської, іспанської, французької, португальської, спрощеної китайської, гінді, бенгальської, арабської й урду поруч з EN, RU та UK, із дзеркалюванням RTL і LTR-ізоляцією для технічних значень і смуг перемотування.",
+            "Локальний запуск в один клік та інструкція зі встановлення: архів релізу тепер містить <code>start-windows.cmd</code>, <code>start-mac.command</code>, <code>start-linux.sh</code>, <code>serve.py</code> і <code>START-HERE.txt</code>, а на сайті з'явилася ілюстрована сторінка <code>install.html</code> (EN/RU/UK).",
+            "Обмін і зовнішнє керування: додано панель зовнішнього керування, запити розкладів на віддалений пристрій, введення QR і <code>.fmsexch</code>, повільний повтор <code>session-replaced</code> за <code>DEVICE-EXCHANGE</code> 1.41 і зрозуміліші повідомлення про сервер і паролі.",
+            "Переглядач, інтерфейс і стабільність: упроваджено SZA UI Kit і піктограми на панелях та в плеєрі, керування анімацією й експорт кадрів, ручний порядок вибраного та фільтри метаданих, порівняння фото поруч, показ Markdown за замовчуванням, вбудовану тестову лабораторію та виправлення RTL і smoke-перевірок (35/35 release smoke пройдено).",
+        ],
+    },
     "26.1207.1452": {
         "en": [
             "First public release of FastMediaSorter for Web as a static web bundle (<code>FastMediaSorter-Web-26.1207.1452.zip</code> with <code>SHA256SUMS.txt</code>).",

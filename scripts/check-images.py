@@ -78,6 +78,41 @@ def resolve_catalog(root: Path, override: Path | None = None) -> Path:
     return catalog
 
 
+def provisional_glyphs(icon_set_dir: Path) -> set[str]:
+    """File names under the 'Provisional glyphs' heading of NOTICE.txt (ICON-SET section 15 step 5)."""
+    notice = icon_set_dir / 'NOTICE.txt'
+    if not notice.is_file():
+        return set()
+    names: set[str] = set()
+    listing = False
+    for line in notice.read_text(encoding='utf-8').splitlines():
+        if line.startswith('Provisional glyphs'):
+            listing = True
+        elif listing and not line.strip():
+            listing = False
+        elif listing:
+            match = re.fullmatch(r'- ([a-z0-9.-]+\.svg)', line)
+            if match:
+                names.add(match[1])
+    return names
+
+
+def catalog_statuses(catalog: Path) -> dict[str, str]:
+    """Record status by id from the vocabulary; empty when the catalog carries no vocabulary file."""
+    vocabulary = catalog / 'iconography/vocabulary.jsonl'
+    if not vocabulary.is_file():
+        return {}
+    records = (json.loads(line) for line in vocabulary.read_text(encoding='utf-8').splitlines() if line.strip())
+    return {record['id']: record.get('status', '') for record in records if 'id' in record}
+
+
+def is_one_path_glyph(path: Path) -> bool:
+    tags = TagCollector(path.read_text(encoding='utf-8')).tags
+    return ([tag for tag, _attrs in tags] == ['svg', 'path']
+            and tags[0][1].get('viewbox') == '0 0 24 24'
+            and tags[1][1].get('fill') == 'currentColor')
+
+
 def check_repo(root: Path, catalog: Path | None = None) -> tuple[int, str]:
     try:
         cat = resolve_catalog(root, catalog)
@@ -148,6 +183,12 @@ def check_repo(root: Path, catalog: Path | None = None) -> tuple[int, str]:
     if local_family_sha != cat_family_sha:
         findings.append('local family-mark.json differs from catalog family-mark.json')
 
+    # Product-demo capture produced by the demo tooling: registered by name, not by manifest.
+    expected_images.update(('site/assets/demo.gif', 'site/assets/demo-poster.png'))
+    # Install-guide step illustrations (FMSWEB-0200): registered by name pattern.
+    if (root / 'site/assets').is_dir():
+        expected_images.update(p.relative_to(root).as_posix() for p in (root / 'site/assets').glob('install-*.svg'))
+
     # 2. ICON-SET vendored glyphs: catalog parity + referenced in non-vendor web/.
     web_source_text_chunks: list[str] = []
     web_root = root / 'web'
@@ -160,11 +201,27 @@ def check_repo(root: Path, catalog: Path | None = None) -> tuple[int, str]:
 
     icon_set_dir = web_root / 'vendor/icon-set'
     glyph_files = sorted(icon_set_dir.glob('*.svg')) if icon_set_dir.is_dir() else []
+    provisional = provisional_glyphs(icon_set_dir)
+    for name in sorted(provisional - {path.name for path in glyph_files}):
+        findings.append(f'provisional glyph listed but missing: {name}')
+    try:
+        statuses = catalog_statuses(cat)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        return 2, f'IMAGES: COULD NOT VERIFY ({error})'
     for glyph_file in glyph_files:
         rel = glyph_file.relative_to(root).as_posix()
         expected_images.add(rel)
         cat_glyph = cat_glyphs_dir / glyph_file.name
-        if not cat_glyph.is_file():
+        if glyph_file.name in provisional:
+            # A record the catalog holds as proposed keeps the mark until it turns active (section 2 rule 6).
+            if cat_glyph.is_file():
+                if statuses.get(glyph_file.stem) != 'proposed':
+                    findings.append(f'provisional glyph is now in the catalog, vendor the catalog file: {rel}')
+                elif file_sha256(glyph_file) != file_sha256(cat_glyph):
+                    findings.append(f'ICON-SET hash mismatch against catalog: {rel}')
+            elif not is_one_path_glyph(glyph_file):
+                findings.append(f'provisional glyph is not one currentColor path on the 24 grid: {rel}')
+        elif not cat_glyph.is_file():
             findings.append(f'unknown ICON-SET glyph (missing in catalog): {rel}')
         elif file_sha256(glyph_file) != file_sha256(cat_glyph):
             findings.append(f'ICON-SET hash mismatch against catalog: {rel}')
@@ -377,8 +434,25 @@ def build_fixture(root: Path, catalog: Path) -> None:
         )
 
 
+def add_provisional(root: Path, name: str) -> None:
+    icon_set = root / 'web/vendor/icon-set'
+    (icon_set / name).write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z" fill="currentColor"/></svg>',
+        encoding='utf-8')
+    (icon_set / 'NOTICE.txt').write_text(f'Provisional glyphs:\n- {name}\n', encoding='utf-8')
+    with (root / 'web/ui/help-layer.js').open('a', encoding='utf-8') as layer:
+        layer.write(f"// {Path(name).stem}\n")
+
+
+def add_proposed(root: Path, catalog: Path, name: str, *, redrawn: bool) -> None:
+    add_provisional(root, name)
+    if not redrawn:
+        shutil.copy2(catalog / 'iconography/glyphs' / name, root / 'web/vendor/icon-set' / name)
+
+
 def self_test() -> int:
     catalog = resolve_catalog(ROOT)
+    proposed = next((f'{key}.svg' for key, status in catalog_statuses(catalog).items() if status == 'proposed'), None)
     scratch_parent = ROOT / 'temp' / 'FMSWEB-0073'
     scratch_parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix='check-images-', dir=scratch_parent))
@@ -388,7 +462,17 @@ def self_test() -> int:
         ('unmanifested image', 1, 'unmanifested image', lambda r: (r / 'web/extra.png').write_bytes(b'x')),
         ('unused vendored glyph', 1, 'unused vendored glyph',
          lambda r: shutil.copy2(catalog / 'iconography/glyphs/app.theme.svg', r / 'web/vendor/icon-set/app.theme.svg')),
-        ('redundant inline-mark alt', 1, 'inline-mark must carry alt=""',
+        ('listed provisional glyph', 0, 'IMAGES: PASS',
+         lambda r: add_provisional(r, 'app.help-extra.svg')),
+        ('provisional glyph already in catalog', 1, 'now in the catalog',
+         lambda r: add_provisional(r, 'app.help.svg')),
+        *([
+            ('provisional glyph of a proposed record', 0, 'IMAGES: PASS',
+             lambda r: add_proposed(r, catalog, proposed, redrawn=False)),
+            ('redrawn glyph of a proposed record', 1, 'hash mismatch',
+             lambda r: add_proposed(r, catalog, proposed, redrawn=True)),
+        ] if proposed else []),
+        ('redundant inline-mark alt', 1,'inline-mark must carry alt=""',
          lambda r: (r / 'site/index.html').write_text(
              '<img class="product-icon" src="assets/icon.svg" alt="">'
              '<img class="inline-mark" src="assets/exchange-mark-small.svg" alt="Media Exchange Server">',

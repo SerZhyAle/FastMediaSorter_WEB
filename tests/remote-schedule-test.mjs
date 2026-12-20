@@ -389,6 +389,131 @@ await check('schedule-view.js hides when unsupported or empty, blocks e2e-missin
   assert.equal(root.querySelector('[data-operation-id="op-1"]'), null, 'deleted schedule removed from list');
 });
 
+await check('schedule-view.js edits local-side schedule with only changed members of name/enabled/at/intervalMinutes and shows local side read-only', async () => {
+  const req = await makeDevice('req');
+  const tgt = await makeDevice('tgt');
+  const dirModel = createDirectoryModel({ selfId: req.deviceId, selfKey: req.self.publicKey });
+  dirModel.applyDirectory({
+    revision: 1,
+    devices: [
+      { deviceId: req.deviceId, deviceName: 'Web', product: 'fms-web', presence: 'online', capabilities: ['e2e-v1'], e2eKey: req.e2eKey },
+      { deviceId: tgt.deviceId, deviceName: 'Home PC', product: 'fms-windows', presence: 'online', capabilities: ['e2e-v1', 'schedule-v1'], e2eKey: tgt.e2eKey },
+    ],
+  });
+
+  const posted = [];
+  const root = dom.createElement('div');
+  const uiState = createScheduleUiState();
+  const session = createScheduleSession({
+    account: {
+      post: (frame) => { posted.push(frame); return true; },
+      self: () => req.self,
+      welcome: () => ({ account: 'owner', accountKind: 'member', features: ['sealed', 'schedule'] }),
+      accountKind: () => 'member',
+    },
+    directory: {
+      state: { devices: dirModel.devices() },
+      trusts: (id, key) => dirModel.trusts(id, key),
+      recipientOf: (id) => dirModel.recipientOf(id),
+      deviceMeta: (id) => dirModel.deviceMeta(id),
+    },
+    onChange: () => render(),
+  });
+
+  function render() {
+    const node = scheduleSection({
+      state: session.state,
+      strings: { ...getStrings('en'), ...getAccountStrings('en') },
+      scheduleStrings: getScheduleStrings('en'),
+      language: 'en',
+      host: 'exchange.test:443',
+      root,
+      uiState,
+      handlers: {
+        selectDevice: (id) => session.selectDevice(id),
+        refresh: (id) => session.refreshDevice(id),
+        save: (id, payload) => session.saveSchedule(id, payload),
+        remove: (id, opId) => session.deleteSchedule(id, opId),
+        run: (id, opId) => session.runSchedule(id, opId),
+        history: (id, opId) => session.loadHistory(id, opId),
+        redraw: render,
+      },
+    });
+    root.replaceChildren(node);
+  }
+
+  async function replyFor(verb, responsePayload) {
+    for (let i = 0; i < 40; i += 1) {
+      for (const frame of posted) {
+        if (frame._handled) continue;
+        const opened = await openBox({
+          box: frame.box,
+          context: boxContext.schedule(frame.requestId),
+          self: tgt.self,
+          trusts: (id, key) => id === req.deviceId && toBase64Url(key) === req.kem,
+        });
+        if (opened.ok && opened.payload.verb === verb) {
+          frame._handled = true;
+          const { box } = await sealBox({
+            payload: { v: 1, ...responsePayload },
+            context: boxContext.scheduleResult(frame.requestId),
+            sender: tgt.self,
+            recipients: [{ deviceId: req.deviceId, publicKey: req.self.publicKey }],
+          });
+          await session.message({ schemaVersion: 2, type: 'schedule-result', fromDeviceId: tgt.deviceId, requestId: frame.requestId, box });
+          return opened.payload;
+        }
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    throw new Error(`timed out waiting for ${verb}`);
+  }
+
+  session.online();
+  render();
+  root.querySelector('[data-command="schedule.select.tgt"]').click();
+  const places = [{ deviceId: tgt.deviceId, resourceId: 'res-1', name: 'NAS' }];
+  await replyFor('places', { outcome: 'ok', places });
+  await replyFor('list', {
+    outcome: 'ok',
+    places,
+    operations: [{
+      operationId: 'op-local',
+      definition: {
+        name: 'Local sync',
+        action: 'copy',
+        enabled: true,
+        source: { kind: 'local', label: 'DCIM' },
+        destination: { deviceId: tgt.deviceId, resourceId: 'res-1', path: 'dest' },
+        at: { hour: 2, minute: 0 },
+        intervalMinutes: 60,
+        fileTypes: ['all'],
+        timeFilter: 'all',
+        conflict: 'skip',
+      },
+    }],
+  });
+
+  root.querySelector('[data-command="schedule.edit.op-local"]').click();
+  const srcEl = root.querySelector('#schedule-source-place');
+  assert.equal(srcEl?.tagName, 'SPAN', 'local source is rendered read-only');
+  assert.equal(root.querySelector('#schedule-source-path'), null, 'local source path input is omitted');
+
+  const nameInput = root.querySelector('#schedule-name');
+  nameInput.value = 'Renamed local';
+  nameInput.dispatchEvent({ type: 'input' });
+  const hourInput = root.querySelector('#schedule-hour');
+  hourInput.value = '4';
+  hourInput.dispatchEvent({ type: 'input' });
+
+  const form = root.querySelector('form');
+  form.dispatchEvent({ type: 'submit', preventDefault: () => {} });
+  const savePayload = await replyFor('save', { outcome: 'ok' });
+  assert.deepEqual(Object.keys(savePayload.definition).sort(), ['at', 'name']);
+  assert.equal(savePayload.definition.name, 'Renamed local');
+  assert.deepEqual(savePayload.definition.at, { hour: 4, minute: 0 });
+});
+
 await check('account.css uses only palette tokens and schedule-strings uses no promise words', () => {
   const css = readFileSync(resolve('web/styles/account.css'), 'utf8');
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css.replace(/#ffffff|#000000/gi, '')), false);

@@ -264,7 +264,7 @@ export async function createTextReader({
   let currentEncoding = TEXT_ENCODINGS.includes(encoding) ? encoding : 'utf-8';
   let chunkIndex = 0;
   let lineNumbers = true;
-  let syntaxEnabled = true;
+  let syntaxEnabled = ext !== 'md';
   let fontSizePx = 15;
   let currentText = '';
   let hadDecodeErrors = false;

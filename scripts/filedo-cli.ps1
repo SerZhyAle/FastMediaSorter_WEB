@@ -123,7 +123,11 @@ function Resolve-FileDoCli {
     if (-not [string]::IsNullOrWhiteSpace($env:FILEDO_CLI_EXE)) {
         [void]$candidates.Add($env:FILEDO_CLI_EXE)
     }
-    $cmd = Get-Command filedo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    # On Windows a PATH entry may hold an extensionless 'filedo' (a Git Bash shim in ~/bin). PowerShell
+    # resolves it first and calling it opens the "Select an app" dialog, which blocks the caller.
+    $cmd = Get-Command filedo -CommandType Application -All -ErrorAction SilentlyContinue |
+        Where-Object { $env:OS -ne 'Windows_NT' -or [IO.Path]::GetExtension($_.Source) } |
+        Select-Object -First 1
     if ($cmd -and $cmd.Source) {
         [void]$candidates.Add($cmd.Source)
     }

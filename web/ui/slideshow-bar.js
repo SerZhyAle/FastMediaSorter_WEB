@@ -32,17 +32,17 @@ export function createSlideshowBar({ slideshow, strings, chords }) {
 
   function musicControls() {
     const music = slideshow.music.state;
-    let select = button('slideshow.musicSelect', '', strings.musicSelect, selectMusic);
+    let select = button('slideshow.musicSelect', '', strings.musicSelect, 'action.choose-folder', selectMusic);
     const supported = (access.handlePicker || access.folderInput) && typeof Audio !== 'undefined';
     if (!supported) select = markUnavailable(select, strings.musicUnsupported);
     const message = strings[`musicStatus${music.status[0].toUpperCase()}${music.status.slice(1)}`];
     return element('div', { class: 'viewer-music' }, [
       element('div', { class: 'command-row' }, [
         select,
-        music.source ? button('slideshow.musicClear', '', strings.musicClear, () => slideshow.music.clear()) : null,
-        music.status === 'playing' ? button('slideshow.musicSkip', '', strings.musicSkip, () => slideshow.music.skip()) : null,
-        music.status === 'gesture' ? button('slideshow.musicResume', '', strings.musicResume, () => slideshow.music.resume()) : null,
-        music.status === 'permission' ? button('slideshow.musicReconnect', '', strings.musicReconnect, () => slideshow.music.reconnect()) : null,
+        music.source ? button('slideshow.musicClear', '', strings.musicClear, 'action.remove', () => slideshow.music.clear()) : null,
+        music.status === 'playing' ? button('slideshow.musicSkip', '', strings.musicSkip, 'media.next', () => slideshow.music.skip()) : null,
+        music.status === 'gesture' ? button('slideshow.musicResume', '', strings.musicResume, 'media.play', () => slideshow.music.resume()) : null,
+        music.status === 'permission' ? button('slideshow.musicReconnect', '', strings.musicReconnect, 'action.reconnect', () => slideshow.music.reconnect()) : null,
         musicInput,
       ]),
       element('p', { class: 'viewer-note', role: 'status', text: fill(message, { folder: music.source?.label ?? '', track: music.track }) }),
@@ -55,8 +55,8 @@ export function createSlideshowBar({ slideshow, strings, chords }) {
     return chords[command] ? `${label} (${chords[command]})` : label;
   }
 
-  function button(id, command, label, onActivate, rank) {
-    return commandButton({ id, label, rank, onActivate, attributes: { title: labelled(label, command) } });
+  function button(id, command, label, glyphMeaning, onActivate, rank) {
+    return commandButton({ id, label, glyphMeaning, rank, onActivate, attributes: { title: labelled(label, command) } });
   }
 
   function seconds(value) {
@@ -78,12 +78,12 @@ export function createSlideshowBar({ slideshow, strings, chords }) {
     const focused = node.contains(document.activeElement) ? document.activeElement.dataset.command ?? document.activeElement.id : null;
     if (!state.active) {
       node.replaceChildren(
-        button('slideshow.start', 'slideshow', strings.slideshow, () => slideshow.start({ random: false })),
-        button('slideshow.random', 'randomSlideshow', strings.randomSlideshow, () => slideshow.start({ random: true })),
+        button('slideshow.start', 'slideshow', strings.slideshow, 'media.slideshow', () => slideshow.start({ random: false })),
+        button('slideshow.random', 'randomSlideshow', strings.randomSlideshow, 'media.random', () => slideshow.start({ random: true })),
         intervalField(),
       );
     } else {
-      let shorter = button('slideshow.shorter', 'slideshow', strings.shorterInterval, () => slideshow.shorten());
+      let shorter = button('slideshow.shorter', 'slideshow', strings.shorterInterval, 'media.speed-up', () =>slideshow.shorten());
       if (!slideshow.canShorten()) shorter = markUnavailable(shorter, strings.shortestInterval);
       const running = state.random ? strings.randomSlideshowRunning : strings.slideshowRunning;
       const screenOff = ['denied', 'unavailable', 'released'].includes(state.screen);
@@ -93,7 +93,7 @@ export function createSlideshowBar({ slideshow, strings, chords }) {
         screenOff ? element('p', { class: 'viewer-note', text: strings.screenMayDim }) : null,
         element('div', { class: 'command-row' }, [
           shorter,
-          button('slideshow.stop', 'back', strings.stopSlideshow, () => slideshow.stop(), 'secondary'),
+          button('slideshow.stop', 'back', strings.stopSlideshow, 'media.stop', () => slideshow.stop(), 'secondary'),
         ]),
       );
     }

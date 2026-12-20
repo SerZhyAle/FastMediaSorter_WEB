@@ -257,6 +257,11 @@ export function createAccountStream({
 
   function onReady(message) {
     if (message.type === 'keepalive') return;
+    if (message.type === 'session-replaced') {
+      lastRefusal = 'session-replaced';
+      log.info('account stream: session-replaced received');
+      return;
+    }
     // A removed or signed-out device ends the session whatever is in flight (item EF).
     const endsSession = message.type === 'refused' && (message.reason === 'device-revoked' || message.reason === 'signed-out');
     if (pending && !endsSession && (message.type === pending.answer || message.type === 'refused')) {

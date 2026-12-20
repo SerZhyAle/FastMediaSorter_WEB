@@ -73,7 +73,11 @@ export function entryGlyph(node) {
 function unavailableReason(node) {
   const disabled = node.matches('[aria-disabled="true"]') ? node : node.querySelector('[aria-disabled="true"]');
   if (!disabled) return '';
-  return textOf(disabled.closest('.unavailable')?.querySelector('.unavailable-reason'));
+  const beside = disabled.closest('.unavailable')?.querySelector('.unavailable-reason');
+  if (beside) return textOf(beside);
+  // A group of neighbours shares one status line named by aria-describedby (markUnavailableGroup).
+  const shared = (disabled.getAttribute('aria-describedby') ?? '').split(/\s+/).find((id) => id.startsWith('unavailable-group-'));
+  return shared ? textOf(disabled.ownerDocument.getElementById(shared)) : '';
 }
 
 // The shown, explained elements of the surface in document order, each once.

@@ -140,8 +140,8 @@ function operationTitle(op, places, scheduleStrings) {
 function makeDraftFromOp(op, places) {
   const def = op?.definition ?? {};
   const fallbackPlace = places[0] ? `${places[0].deviceId}::${places[0].resourceId}` : '';
-  const srcKey = placeKey(def.source) || fallbackPlace;
-  const dstKey = placeKey(def.destination) || fallbackPlace;
+  const srcKey = def.source?.kind === 'local' ? '' : (placeKey(def.source) || fallbackPlace);
+  const dstKey = def.destination?.kind === 'local' ? '' : (placeKey(def.destination) || fallbackPlace);
   const cond = def.conditions ?? {};
   const fileTypes = Array.isArray(def.fileTypes) && def.fileTypes.length > 0 ? def.fileTypes[0] : 'all';
   return {
@@ -177,6 +177,14 @@ function makeDraftFromOp(op, places) {
 }
 
 function draftToInput(draft) {
+  if (draft.existing && (draft.existing.source?.kind === 'local' || draft.existing.destination?.kind === 'local')) {
+    return {
+      name: draft.name,
+      enabled: Boolean(draft.enabled),
+      at: { hour: Number(draft.hour), minute: Number(draft.minute) },
+      intervalMinutes: Number(draft.intervalMinutes),
+    };
+  }
   const srcRef = parsePlaceKey(draft.sourcePlace);
   const dstRef = parsePlaceKey(draft.destPlace);
   const out = {
@@ -423,25 +431,49 @@ export function scheduleSection({
           element('span', { text: scheduleStrings.scheduleFieldEnabled }),
         ]),
       ]),
-      fieldBox('schedule-source-place', scheduleStrings.scheduleFieldSourcePlace, placeSelect('schedule-source-place', draft.sourcePlace, (v) => {
-        draft.sourcePlace = v;
-      })),
-      fieldBox('schedule-source-path', scheduleStrings.scheduleFieldSourcePath, textInput('schedule-source-path', draft.sourcePath, {
-        dir: 'ltr',
-        onInput: (v) => { draft.sourcePath = v; },
-      }), scheduleStrings.schedulePathHint),
     ];
-
-    if (draft.action !== 'delete') {
+    const isLocalSource = isEdit && draft.existing?.source?.kind === 'local';
+    const isLocalDest = isEdit && draft.existing?.destination?.kind === 'local';
+    if (isLocalSource) {
       formFields.push(
-        fieldBox('schedule-dest-place', scheduleStrings.scheduleFieldDestPlace, placeSelect('schedule-dest-place', draft.destPlace, (v) => {
-          draft.destPlace = v;
+        fieldBox('schedule-source-place', scheduleStrings.scheduleFieldSourcePlace, element('span', {
+          id: 'schedule-source-place',
+          class: 'explanation',
+          text: formatLocation(draft.existing.source, selected.places, scheduleStrings),
         })),
-        fieldBox('schedule-dest-path', scheduleStrings.scheduleFieldDestPath, textInput('schedule-dest-path', draft.destPath, {
+      );
+    } else {
+      formFields.push(
+        fieldBox('schedule-source-place', scheduleStrings.scheduleFieldSourcePlace, placeSelect('schedule-source-place', draft.sourcePlace, (v) => {
+          draft.sourcePlace = v;
+        })),
+        fieldBox('schedule-source-path', scheduleStrings.scheduleFieldSourcePath, textInput('schedule-source-path', draft.sourcePath, {
           dir: 'ltr',
-          onInput: (v) => { draft.destPath = v; },
+          onInput: (v) => { draft.sourcePath = v; },
         }), scheduleStrings.schedulePathHint),
       );
+    }
+
+    if (draft.action !== 'delete') {
+      if (isLocalDest) {
+        formFields.push(
+          fieldBox('schedule-dest-place', scheduleStrings.scheduleFieldDestPlace, element('span', {
+            id: 'schedule-dest-place',
+            class: 'explanation',
+            text: formatLocation(draft.existing.destination, selected.places, scheduleStrings),
+          })),
+        );
+      } else {
+        formFields.push(
+          fieldBox('schedule-dest-place', scheduleStrings.scheduleFieldDestPlace, placeSelect('schedule-dest-place', draft.destPlace, (v) => {
+            draft.destPlace = v;
+          })),
+          fieldBox('schedule-dest-path', scheduleStrings.scheduleFieldDestPath, textInput('schedule-dest-path', draft.destPath, {
+            dir: 'ltr',
+            onInput: (v) => { draft.destPath = v; },
+          }), scheduleStrings.schedulePathHint),
+        );
+      }
     }
 
     formFields.push(

@@ -437,7 +437,7 @@ async function run() {
   await check('dropped files list the media kinds, without the dot-file, read-only', () => {
     const names = [...doc.querySelectorAll('.local-item .item-name')].map((node) => node.textContent);
     assertEqual(names.join(','), 'one.png,two.png', 'listed');
-    assertEqual(doc.querySelector('.local-note').hidden, false, 'read-only line shown');
+    assertEqual(doc.querySelector('.local-read-only').hidden, false, 'read-only line shown');
   });
 
   await check('a file opens in the viewer beside the list and the keys page through it', async () => {

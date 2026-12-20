@@ -3,7 +3,8 @@ import { log } from '../data/log.js';
 import { getCompareStrings } from '../app/compare-strings.js';
 import { getLocalFilterStrings } from '../app/local-filter-strings.js';
 import { countActiveMetaFilters, hasAnyActiveFilter } from '../app/metadata-filter.js';
-import { commandButton, element, glyph, markUnavailable } from './components.js';
+import { commandButton, element, glyph, markUnavailable, markUnavailableGroup } from './components.js';
+import { arrangeCommands, LOCAL_OPS_COMMAND_GROUPS } from './command-groups.js';
 import {
   attachManualReorder,
   buildEmptyFiltersNotice,
@@ -215,6 +216,7 @@ export function createLocalView({
   const openUrlButton = commandButton({
     id: 'local.openUrl',
     label: strings.openUrl,
+    glyphMeaning: 'action.import',
     onActivate: () => {
       activeDialog = 'openUrl';
       drawDialog();
@@ -232,7 +234,8 @@ export function createLocalView({
   if (!browser.access.handlePicker && !browser.access.folderInput) markUnavailable(folderButton, strings.folderPickUnavailable);
 
   const status = element('p', { class: 'local-status', role: 'status' });
-  const readOnly = element('p', { class: 'local-note', text: strings.readOnlyLine, hidden: true });
+  const readOnly = element('p', { class: 'local-note local-read-only', text: strings.readOnlyLine, hidden: true });
+  const pickHint = element('p', { class: 'local-note', role: 'status', hidden: true });
   const actionNotice = element('p', { class: 'local-note', role: 'status', hidden: true });
   const launchBanner = element('div', { id: 'local-launch-banner', class: 'local-launch-banner', hidden: true });
   const recentHost = element('div', { class: 'local-recent-host' });
@@ -313,7 +316,7 @@ export function createLocalView({
   }) : null;
   const root = element('div', { class: 'local' }, [
     element('p', { class: 'explanation', text: strings.dropHint }),
-    openRow, launchBanner, recentHost, opsBarHost, optionsHost, readOnly, actionNotice, choices, metaHost, status, emptyHost, confirmHost, dialogHost, compareView?.node, body,
+    openRow, pickHint, launchBanner, recentHost, opsBarHost, optionsHost, readOnly, actionNotice, choices, metaHost, status, emptyHost, confirmHost, dialogHost, compareView?.node, body,
   ]);
 
   function setNotice(text) {
@@ -425,30 +428,35 @@ export function createLocalView({
   function drawOpsBar() {
     const reason = sorter.unavailableReason();
     const hasSource = Boolean(state.source);
-    let newFolderBtn = commandButton({
+    const newFolderBtn = commandButton({
       id: 'local.newFolder',
       label: strings.newFolder,
+      glyphMeaning: 'action.create-folder',
       onActivate: () => {
         activeDialog = 'mkdir';
         drawDialog();
       },
     });
-    if (!hasSource || reason) newFolderBtn = markUnavailable(newFolderBtn, strings[reason || 'fileOpsUnavailable']);
 
     const undoCount = fileOps?.state.undoCount ?? 0;
     const undoLabel = undoCount > 0 ? fill(strings.undoCountLabel, { count: undoCount }) : strings.undoAction;
-    let undoBtn = commandButton({
+    const undoBtn = commandButton({
       id: 'local.undo',
       label: undoLabel,
+      glyphMeaning: 'action.undo',
       onActivate: () => handleUndo(),
     });
-    if (reason) undoBtn = markUnavailable(undoBtn, strings[reason]);
-    else if (undoCount === 0) undoBtn.setAttribute('aria-disabled', 'true');
+    // New folder and Undo share the write-access reason: one status line after the bar, buttons stay in the row.
+    let reasonLine = null;
+    if (reason) reasonLine = markUnavailableGroup([newFolderBtn, undoBtn], strings[reason]);
+    else if (!hasSource) reasonLine = markUnavailableGroup(newFolderBtn, strings.fileOpsUnavailable);
+    if (!reason && undoCount === 0) undoBtn.setAttribute('aria-disabled', 'true');
 
     const trashCount = fileOps?.state.trashItems.length ?? 0;
     const trashBtn = commandButton({
       id: 'local.trash',
       label: trashCount > 0 ? `${strings.appTrash} (${trashCount})` : strings.appTrash,
+      glyphMeaning: 'action.delete',
       onActivate: () => {
         activeDialog = activeDialog === 'trash' ? null : 'trash';
         drawDialog();
@@ -457,6 +465,7 @@ export function createLocalView({
     const toolsBtn = commandButton({
       id: 'local.tools',
       label: strings.fileTools,
+      glyphMeaning: 'nav.more',
       onActivate: () => {
         activeDialog = activeDialog === 'tools' ? null : 'tools';
         drawDialog();
@@ -467,11 +476,13 @@ export function createLocalView({
     const newNoteBtn = editorStrings ? commandButton({
       id: 'local.newNote',
       label: editorStrings.newNote,
+      glyphMeaning: 'action.create-note',
       onActivate: openNewTextNoteModal,
     }) : null;
     const newCanvasBtn = editorStrings ? commandButton({
       id: 'local.newCanvas',
       label: editorStrings.blankCanvas,
+      glyphMeaning: 'feature.drawing',
       onActivate: () => {
         activeEditorModal = openImageEditorModal({
           host: root,
@@ -487,6 +498,7 @@ export function createLocalView({
     const notesBtn = editorStrings ? commandButton({
       id: 'local.notes',
       label: editorStrings.openNotes,
+      glyphMeaning: 'content.note',
       onActivate: () => {
         if (onOpenNotes) onOpenNotes();
         else location.hash = '#/notes';
@@ -495,6 +507,7 @@ export function createLocalView({
     const captureBtn = captureStrings ? commandButton({
       id: 'local.capture',
       label: captureStrings.captureTitle,
+      glyphMeaning: 'system.screen-record',
       onActivate: () => {
         if (onOpenCapture) onOpenCapture();
         else location.hash = '#/capture';
@@ -523,9 +536,8 @@ export function createLocalView({
       },
     }) : null;
 
-    opsBarHost.replaceChildren(element('div', { class: 'command-row local-ops-bar' }, [
-      newFolderBtn, undoBtn, trashBtn, toolsBtn, secureToolsBtn, forgetTabBtn, newNoteBtn, newCanvasBtn, notesBtn, captureBtn,
-    ]));
+    opsBarHost.replaceChildren(element('div', { class: 'command-row local-ops-bar' }, arrangeCommands(LOCAL_OPS_COMMAND_GROUPS, {
+      newFolder: newFolderBtn, tools: toolsBtn, secureTools: secureToolsBtn, forgetTabPassword: forgetTabBtn, newNote: newNoteBtn, newCanvas: newCanvasBtn, notes: notesBtn, capture: captureBtn, undo: undoBtn, trash: trashBtn }).concat(reasonLine ?? [])));
   }
 
   function openNewTextNoteModal() {
@@ -914,6 +926,8 @@ export function createLocalView({
       input.checked = state.kinds.includes(input.dataset.kind);
     }
     readOnly.hidden = !state.source || state.source.writable || state.source.isArchive;
+    pickHint.textContent = state.pickDismissed ? strings.folderPickDismissed : '';
+    pickHint.hidden = !state.pickDismissed;
     choices.hidden = !state.source;
     metaHost.hidden = !state.source || !state.metaPanelOpen;
     body.hidden = !state.source || Boolean(browser.compare?.state.open);
@@ -1091,7 +1105,7 @@ export function createLocalView({
     });
 
     const starred = browser.isFavourite ? browser.isFavourite(entry) : false;
-    const starLabel = fill(starred ? strings.unstarItemLabel : strings.starItemLabel, { name: entry.name });
+    const starLabel = fill(strings.starItemLabel, { name: entry.name });
     const starBtn = commandButton({
       id: 'local.toggleFavourite',
       label: starLabel,
@@ -1186,11 +1200,7 @@ export function createLocalView({
     for (const btn of list.querySelectorAll('.item-star-btn[data-star-name]')) {
       const name = btn.dataset.starName;
       const starred = state.favourites?.has(name) ?? false;
-      const label = fill(starred ? strings.unstarItemLabel : strings.starItemLabel, { name });
       btn.setAttribute('aria-pressed', String(starred));
-      btn.setAttribute('aria-label', label);
-      btn.setAttribute('title', label);
-      btn.setAttribute('data-uk-tip', label);
       btn.classList.toggle('is-starred', starred);
       const oldGlyph = btn.querySelector('.glyph');
       if (oldGlyph) oldGlyph.replaceWith(glyph(starred ? 'action.favorite' : 'action.favorite--off'));

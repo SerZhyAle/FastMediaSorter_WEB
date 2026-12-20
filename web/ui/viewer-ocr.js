@@ -25,7 +25,7 @@ export function createViewerOcr(session, strings) {
 
   const extract = commandButton({ id: 'viewer.ocr', label: strings.ocrExtract, glyphMeaning: 'action.extract-text', onActivate: () => run(false) });
   const translate = commandButton({ id: 'viewer.translate', label: strings.ocrTranslate, glyphMeaning: 'action.translate', onActivate: () => run(true) });
-  const auto = commandButton({ id: 'viewer.ocrAuto', label: strings.ocrAutoViewer, attributes: { 'aria-pressed': String(session.autoViewer) }, onActivate: toggleAuto });
+  const auto = commandButton({ id: 'viewer.ocrAuto', label: strings.ocrAutoViewer, glyphMeaning: 'action.translate', attributes: { 'aria-pressed': String(session.autoViewer) }, onActivate: toggleAuto });
   for (const control of [extract, translate, auto]) control.setAttribute('aria-describedby', 'viewer-ocr-notice');
   region.append(ocrLanguageControls(session, strings, 'viewer-ocr', () => {
     clear();
